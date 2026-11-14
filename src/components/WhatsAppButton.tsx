@@ -28,10 +28,10 @@ export default function WhatsAppButton() {
         </span>
       </span>
 
-      {/* Label that slides out on hover (desktop) */}
+      {/* Label that slides out on hover — only on devices with a real hover pointer */}
       <span
         aria-hidden
-        className="pointer-events-none hidden max-w-0 overflow-hidden whitespace-nowrap rounded-full bg-white py-2.5 text-xs font-medium tracking-wide text-ink opacity-0 shadow-[0_4px_16px_rgba(0,0,0,0.12)] transition-all duration-300 group-hover:ml-2.5 group-hover:max-w-[8rem] group-hover:px-4 group-hover:opacity-100 sm:block"
+        className="pointer-events-none max-w-0 overflow-hidden whitespace-nowrap rounded-full bg-white py-2.5 text-xs font-medium tracking-wide text-[#1F1B16] opacity-0 shadow-[0_4px_16px_rgba(0,0,0,0.18)] transition-all duration-300 [@media(hover:hover)and(min-width:640px)]:block [@media(hover:hover)and(min-width:640px)]:group-hover:ml-2.5 [@media(hover:hover)and(min-width:640px)]:group-hover:max-w-[8rem] [@media(hover:hover)and(min-width:640px)]:group-hover:px-4 [@media(hover:hover)and(min-width:640px)]:group-hover:opacity-100"
       >
         Chat with us
       </span>
