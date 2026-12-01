@@ -6,6 +6,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, Gift, PackageCheck, Sparkles } from 'lucide-react'
 import ProductCard, { ProductCardSkeleton } from '@/components/ProductCard'
+import ChristmasHero from '@/components/ChristmasHero'
 import NewsletterSignup from '@/components/NewsletterSignup'
 import { useProducts } from '@/hooks/useProducts'
 import { matchesFinish, type FinishFilter } from '@/lib/productFinish'
@@ -30,6 +31,10 @@ const heroFrames = [
   { image: '/images/pexels-gabriela-brasiliano-515209300-32225451.webp', position: '58% center' },
   { image: '/images/pexels-ben-iwara-1033992193-27152278.webp', position: '65% center' },
 ]
+
+// TEMPORARY: shows the rotating Christmas hero. Set to false to restore the
+// standard hero below; remove with the ChristmasHero component after the season.
+const CHRISTMAS_HERO_ENABLED = true
 
 const assurances = [
   { icon: Sparkles, title: 'Chosen with care', text: 'Every piece is reviewed before it earns a place in the collection.' },
@@ -79,7 +84,7 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
-    if (prefersReducedMotion) return
+    if (CHRISTMAS_HERO_ENABLED || prefersReducedMotion) return
     const timer = window.setInterval(() => {
       setActiveHeroFrame((current) => (current + 1) % heroFrames.length)
     }, 6500)
@@ -110,6 +115,9 @@ export default function Home() {
         style={{ scaleX: prefersReducedMotion ? 0 : pageProgress }}
       />
       <section className="pt-[calc(3.5rem+env(safe-area-inset-top))] lg:pt-[calc(4.375rem+env(safe-area-inset-top))]">
+        {CHRISTMAS_HERO_ENABLED ? (
+          <ChristmasHero />
+        ) : (
         <motion.div
           initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 18 }}
           animate={{ opacity: 1, y: 0 }}
@@ -159,6 +167,7 @@ export default function Home() {
             </Link>
           </motion.div>
         </motion.div>
+        )}
       </section>
 
       {/* Featured products lead the shopping edit. */}

@@ -645,3 +645,71 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* =============================================================
+   FESTIVE LAYER — Christmas 2026 (temporary)
+   Decorative only: warmer paper, a richer gold, and quiet
+   red / green / gold hairlines on the nav and footer.
+   No component, copy or layout changes. Delete this entire block
+   to return to the normal theme.
+   ============================================================= */
+:root {
+  --festive-red: 158 59 50;
+  --festive-green: 47 125 85;
+  --festive-gold: 178 132 45;
+}
+
+:root:not([data-theme="dark"]) {
+  --color-base: 251 245 235;
+  --color-chrome: 255 252 245;
+  --color-surface-2: 246 237 224;
+  --color-gold-ink: 138 92 32;
+}
+
+[data-theme="dark"] {
+  --color-base: 14 10 8;
+  --color-chrome: 25 21 18;
+  --color-surface-2: 35 29 24;
+  --color-gold-ink: 234 210 155;
+}
+
+body > nav,
+footer {
+  position: relative;
+}
+
+body > nav::after,
+footer::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--festive-red)) 0%,
+    rgb(var(--festive-gold)) 48%,
+    rgb(var(--festive-green)) 100%
+  );
+  opacity: 0.5;
+  pointer-events: none;
+  z-index: 1;
+}
+
+body > nav::after {
+  bottom: 0;
+}
+
+footer::before {
+  top: 0;
+}
+
+::selection {
+  background: rgb(var(--festive-red) / 0.18);
+}
+
+h1,
+h2 {
+  text-shadow: 0 0 18px rgb(var(--festive-gold) / 0.06);
+}
+/* =================== END FESTIVE LAYER ======================= */
