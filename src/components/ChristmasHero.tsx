@@ -26,8 +26,6 @@ const christmasSlides = [
     cta: 'Shop the festive edit',
     href: '/shop',
     image: '/images/christmas-burgundy.webp',
-    mobileImage: '/images/christmas-burgundy-mobile.webp',
-    position: 'center center',
   },
   {
     headline: 'Under the tree,',
@@ -37,8 +35,6 @@ const christmasSlides = [
     cta: 'Explore the gift guide',
     href: '/gift-guide',
     image: '/images/christmas-silver.webp',
-    mobileImage: '/images/christmas-silver-mobile.webp',
-    position: 'center center',
   },
   {
     headline: 'Small details,',
@@ -48,8 +44,6 @@ const christmasSlides = [
     cta: 'Shop gold pieces',
     href: '/shop?finish=gold',
     image: '/images/christmas-gold.webp',
-    mobileImage: '/images/christmas-gold-mobile.webp',
-    position: 'center center',
   },
   {
     headline: 'Little luxuries,',
@@ -59,8 +53,6 @@ const christmasSlides = [
     cta: 'Shop gold pieces',
     href: '/shop?finish=gold',
     image: '/images/christmas-closeup.webp',
-    mobileImage: '/images/christmas-closeup-mobile.webp',
-    position: 'center center',
   },
 ] as const
 
@@ -98,7 +90,7 @@ export default function ChristmasHero() {
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: prefersReducedMotion ? 0.15 : 0.7, ease }}
-      className="relative flex min-h-[calc(100svh-3.5rem-env(safe-area-inset-top))] items-center overflow-hidden bg-[#28190f] px-5 py-8 text-white sm:px-10 sm:py-10 lg:min-h-[calc(100svh-4.375rem-env(safe-area-inset-top))] lg:px-[8vw]"
+      className="relative flex min-h-[calc(100svh-3.5rem-env(safe-area-inset-top))] items-center overflow-hidden bg-[#2A1A12] px-5 py-8 text-white sm:px-10 sm:py-10 lg:min-h-[calc(100svh-4.375rem-env(safe-area-inset-top))] lg:px-[8vw]"
     >
       <div aria-hidden="true" className="absolute inset-0">
         <AnimatePresence initial={false} mode="sync">
@@ -113,20 +105,16 @@ export default function ChristmasHero() {
               scale: { duration: prefersReducedMotion ? 0 : 7.2, ease: 'linear' },
             }}
           >
-            <picture className="absolute inset-0 block">
-              <source media="(max-width: 767px)" srcSet={slide.mobileImage} />
-              <Image
-                src={slide.image}
-                alt=""
-                fill
-                priority={activeSlide === 0}
-                fetchPriority={activeSlide === 0 ? 'high' : 'auto'}
-                sizes="100vw"
-                quality={88}
-                style={{ objectPosition: slide.position }}
-                className="object-cover"
-              />
-            </picture>
+            <Image
+              src={slide.image}
+              alt=""
+              fill
+              priority={activeSlide === 0}
+              fetchPriority={activeSlide === 0 ? 'high' : 'auto'}
+              sizes="100vw"
+              quality={88}
+              className="object-contain object-top lg:object-center"
+            />
           </motion.div>
         </AnimatePresence>
         <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(20,14,10,0.58)_0%,rgba(20,14,10,0.4)_42%,rgba(20,14,10,0.08)_100%)]" />
