@@ -3,6 +3,7 @@ import { getProduct, supabase, getProductImages, normalizeStock, normalizeAvaila
 import { isShopifyConfigured, getShopifyProductById } from '@/lib/shopify'
 import { requireAdmin } from '@/lib/admin-guard'
 import { getProductFinish } from '@/lib/productFinish'
+import { normalizeProductDescription, normalizeProductName } from '@/lib/productText'
 
 export async function GET(
   request: NextRequest,
@@ -100,11 +101,14 @@ export async function PUT(
       ? body.images.filter((img: string) => img && img.trim())
       : []
     
+    const name = normalizeProductName(body.name)
+    const description = normalizeProductDescription(body.description)
+
     const { data: product, error } = await supabase
       .from('products')
       .update({
-        name: body.name,
-        description: body.description,
+        name,
+        description,
         price: priceNumber,
         image: imageUrls[0] || null,
         images: imageUrls,
@@ -133,6 +137,8 @@ export async function PUT(
       data: {
         _id: product.id,
         ...body,
+        name,
+        description,
         updatedAt: product.updated_at
       },
       message: 'Product updated successfully!'

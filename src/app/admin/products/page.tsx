@@ -6,6 +6,7 @@ import { Plus, Edit2, Trash2, Save, X, Eye, EyeOff, Search, Filter, Download, Co
 import Toast from '@/components/Toast'
 import { getAdminAuthHeaders } from '@/lib/admin-api'
 import ImageUpload from '@/components/ImageUpload'
+import { normalizeProductDescription, normalizeProductName } from '@/lib/productText'
 
 interface Product {
   _id?: string
@@ -246,6 +247,8 @@ export default function AdminProductsPage() {
       // Clean up array fields (remove empty items)
       const cleanedData = {
         ...formData,
+        name: normalizeProductName(formData.name),
+        description: normalizeProductDescription(formData.description),
         // Inventory: empty pieces = not counted, otherwise send the number (0 = sold out)
         stock: formData.stock === '' || formData.stock === null || formData.stock === undefined
           ? null

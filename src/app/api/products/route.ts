@@ -3,6 +3,7 @@ import { getProducts, supabase, getProductImages, normalizeStock, normalizeAvail
 import { isShopifyConfigured, getShopifyProducts } from '@/lib/shopify'
 import { requireAdmin } from '@/lib/admin-guard'
 import { getProductFinish } from '@/lib/productFinish'
+import { normalizeProductDescription, normalizeProductName } from '@/lib/productText'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -132,11 +133,14 @@ export async function POST(request: NextRequest) {
       ? body.images.filter((img: string) => img && img.trim())
       : []
 
+    const name = normalizeProductName(body.name)
+    const description = normalizeProductDescription(body.description)
+
     const { data: product, error } = await supabase
       .from('products')
       .insert([{
-        name: body.name,
-        description: body.description,
+        name,
+        description,
         price: priceNumber,
         image: imageUrls[0] || null,
         images: imageUrls,
@@ -158,6 +162,8 @@ export async function POST(request: NextRequest) {
       data: {
         _id: product.id,
         ...body,
+        name,
+        description,
         createdAt: product.created_at,
         updatedAt: product.updated_at
       },

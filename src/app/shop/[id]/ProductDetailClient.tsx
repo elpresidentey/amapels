@@ -9,8 +9,93 @@ import { useParams } from 'next/navigation'
 import { useProduct, useProducts } from '@/hooks/useProducts'
 import { useCartStore } from '@/store/newCartStore'
 import ProductCard from '@/components/ProductCard'
+import { parseProductCopy } from '@/lib/productText'
 
 const ease = [0.22, 1, 0.36, 1] as const
+
+type DescriptionBlock =
+  | { type: 'paragraph'; text: string }
+  | { type: 'list'; items: string[] }
+
+/**
+ * Turn the stored description into paragraphs and bullet lists.
+ * Blank lines separate paragraphs; lines starting with -, *, •, –, — or ✨
+ * become list items. Everything else is joined into a paragraph.
+ */
+function parseDescription(text: string): DescriptionBlock[] {
+  const blocks: DescriptionBlock[] = []
+  let paragraph: string[] = []
+  let list: string[] = []
+
+  const flushParagraph = () => {
+    if (paragraph.length > 0) {
+      blocks.push({ type: 'paragraph', text: paragraph.join(' ') })
+      paragraph = []
+    }
+  }
+
+  const flushList = () => {
+    if (list.length > 0) {
+      blocks.push({ type: 'list', items: list })
+      list = []
+    }
+  }
+
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim()
+
+    if (!line) {
+      flushParagraph()
+      flushList()
+      continue
+    }
+
+    const bullet = line.match(/^[-*•–—✨]\s+(.+)$/)
+    if (bullet) {
+      flushParagraph()
+      list.push(bullet[1].trim())
+    } else {
+      flushList()
+      paragraph.push(line)
+    }
+  }
+
+  flushParagraph()
+  flushList()
+  return blocks
+}
+
+function renderInline(text: string) {
+  return text.split(/(\*[^*]+\*)/g).map((part, index) =>
+    /^\*[^*]+\*$/.test(part) ? <em key={index}>{part.slice(1, -1)}</em> : part
+  )
+}
+
+function ProductDescription({ text, title, materials }: { text: string; title: string; materials: string }) {
+  const { intro, bullets } = parseProductCopy(text, materials, title)
+  if (!intro && bullets.length === 0) return null
+
+  return (
+    <div className="space-y-5 text-sm leading-relaxed text-ink/60 sm:text-base">
+      {intro && <p>{renderInline(intro)}</p>}
+      {bullets.length > 0 && (
+        <div>
+          <h3 className="mb-3 text-[10px] font-medium uppercase tracking-[0.28em] text-gold-ink">
+            Materials &amp; details
+          </h3>
+          <ul className="space-y-2">
+            {bullets.map((item, index) => (
+              <li key={index} className="flex gap-2.5">
+                <span aria-hidden="true" className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-gold-ink" />
+                <span>{renderInline(item)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function ProductPage() {
   const params = useParams<{ id: string }>()
@@ -26,6 +111,13 @@ export default function ProductPage() {
   const shopTheLook = useMemo(
     () => relatedProducts.filter((p) => p._id !== product?._id).slice(0, 3),
     [relatedProducts, product]
+  )
+
+  const materialBullets = useMemo(
+    () => product
+      ? parseProductCopy(product.description, product.materials || product.material, product.name).bullets
+      : [],
+    [product]
   )
 
   useEffect(() => {
@@ -182,9 +274,11 @@ export default function ProductPage() {
 
             <div className="my-8 h-px w-full bg-ink/10 sm:my-10" />
 
-            <p className="text-base leading-relaxed text-ink/60">
-              {product.description}
-            </p>
+            <ProductDescription
+              text={product.description}
+              title={product.name}
+              materials={product.materials || product.material}
+            />
 
             {/* The Inspiration */}
             <motion.div
@@ -198,9 +292,7 @@ export default function ProductPage() {
                 The Inspiration
               </p>
               <p className="text-sm leading-relaxed italic text-ink/65">
-                {product.materials
-                  ? `Inspired by the interplay of ${product.materials.toLowerCase()}, this piece captures the essence of Nigerian elegance — where tradition meets the contemporary woman who moves through the world with grace and intention.`
-                  : `Every curve and contour of this piece is a conversation between heritage and the modern woman — picked for moments that deserve to be remembered.`}
+                Chosen in Abuja for the moments that deserve to be remembered — heritage in the details, made for the way you move today.
               </p>
             </motion.div>
 
@@ -264,10 +356,17 @@ export default function ProductPage() {
                     <span className="w-28 shrink-0 text-[10px] font-medium uppercase tracking-[0.16em] text-ink/60">Category</span>
                     <span>{product.category}</span>
                   </div>
-                  {product.materials && (
+                  {materialBullets.length > 0 && (
                     <div className="flex gap-4">
                       <span className="w-28 shrink-0 text-[10px] font-medium uppercase tracking-[0.16em] text-ink/60">Materials</span>
-                      <span>{product.materials}</span>
+                      <ul className="flex-1 space-y-1.5">
+                        {materialBullets.map((bullet, index) => (
+                          <li key={index} className="flex gap-2">
+                            <span aria-hidden="true" className="mt-[0.55em] h-1 w-1 shrink-0 rounded-full bg-gold" />
+                            <span>{bullet}</span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   )}
                   <div className="flex gap-4">

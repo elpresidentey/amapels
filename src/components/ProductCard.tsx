@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowUpRight, Check, Eye, Heart, Minus, Plus, ShoppingCart } from 'lucide-react'
 import type { ProductData } from '@/lib/productTypes'
+import { parseProductCopy } from '@/lib/productText'
 import { useCartStore } from '@/store/newCartStore'
 
 interface ProductCardProps {
@@ -55,7 +56,8 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
   const otherImage = product.images?.slice(1).find((img) => img && img !== primaryImage)
   const hoverImage = otherImage || primaryImage
   const hasSwap = Boolean(otherImage)
-  const detailLine = product.material || product.story
+  const { bullets } = parseProductCopy(product.description, product.materials || product.material, product.name)
+  const materialBullets = bullets.slice(0, 2)
   // Inventory: unavailable is the admin's manual switch; sold out is stock = 0.
   const unavailable = product.available === false
   const soldOut = !unavailable && product.stock === 0
@@ -265,9 +267,18 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
         <h3 className="mt-2 min-h-12 line-clamp-2 font-serif text-base font-light leading-6 text-ink transition-colors duration-300 group-hover:text-ink sm:text-lg md:min-h-14 md:text-xl md:leading-7">
           {product.name}
         </h3>
-        <p aria-hidden={!detailLine} className="mt-1.5 min-h-4 line-clamp-1 text-[11px] leading-4 tracking-[0.04em] text-ink/60">
-          {detailLine || '\u00a0'}
-        </p>
+        <div className="mt-1.5 min-h-4 space-y-0.5" aria-hidden={materialBullets.length === 0}>
+          {materialBullets.length > 0 ? (
+            materialBullets.map((bullet) => (
+              <p key={bullet} className="flex items-start gap-1.5 text-[10px] leading-4 tracking-[0.02em] text-ink/60">
+                <span aria-hidden="true" className="mt-[5px] h-[3px] w-[3px] shrink-0 rounded-full bg-gold-ink" />
+                <span className="line-clamp-1">{bullet}</span>
+              </p>
+            ))
+          ) : (
+            <p className="text-[11px] leading-4 text-ink/60">{product.material || product.story || '\u00a0'}</p>
+          )}
+        </div>
         <div className="mt-auto flex items-center justify-between gap-3 pt-3">
           <p className="text-base font-medium tracking-wide text-gold-ink sm:text-lg">
             {product.price}
