@@ -9,50 +9,69 @@ import { ArrowRight } from 'lucide-react'
 /**
  * TEMPORARY festive hero for the homepage.
  *
- * All placeholder copy lives in `christmasSlides` below — swap the eyebrow,
- * headline, description and deadline lines for the final client copy when it
- * arrives. To remove the hero entirely, flip CHRISTMAS_HERO_ENABLED to false in
- * src/app/page.tsx (the original hero is kept as a fallback) and delete this file.
+ * Copy is final, taken from the client's filled brief
+ * (Amapels_Christmas_2026_Festive_Hero_Brief.pdf). Each slide carries an
+ * optional eyebrow (small caption above the headline) and an optional deadline
+ * line — leave either as an empty string to hide it.
+ *
+ * To remove the hero entirely after Christmas, flip CHRISTMAS_HERO_ENABLED to
+ * false in src/app/page.tsx (the original hero is kept as a fallback) and
+ * delete this file.
  */
 const SLIDE_DURATION_MS = 6500
 
-// TODO(festive): replace placeholder taglines + delivery deadlines with final copy.
 const christmasSlides = [
   {
-    headline: 'Made to',
-    accent: 'shine this season.',
-    description: 'From Christmas dinner to the last owambe of the year — pieces that keep up with you.',
-    deadline: 'Order early for Christmas delivery',
-    cta: 'Shop the festive edit',
+    eyebrow: 'The festive edit',
+    headline: 'This December,',
+    accent: 'Let It Speak.',
+    description: 'Finish every festive look with pieces that say it all.',
+    deadline: '',
+    cta: 'Shop the Festive Edit',
     href: '/shop',
-    image: '/images/christmas-burgundy.webp',
+    image: '/images/christmas-gold.webp',
   },
   {
-    headline: 'Under the tree,',
-    accent: 'worn all year.',
-    description: 'Silver, pearls and little luxuries they will reach for long after the decorations come down.',
-    deadline: 'Beautifully packed, ready to give',
-    cta: 'Explore the gift guide',
+    eyebrow: 'Gifts with meaning',
+    headline: 'A Little Something',
+    accent: 'They’ll Keep.',
+    description: 'Give them a piece they’ll reach for long after the festivities.',
+    deadline: '',
+    cta: 'Shop Gifts',
     href: '/gift-guide',
     image: '/images/christmas-silver.webp',
   },
   {
-    headline: 'Small details,',
-    accent: 'big glow.',
-    description: 'Layered gold, good lighting and the kind of confidence that lasts past December.',
-    deadline: 'Order early for Christmas delivery',
-    cta: 'Shop gold pieces',
-    href: '/shop?finish=gold',
-    image: '/images/christmas-gold.webp',
+    eyebrow: 'Made for the moment',
+    headline: 'From Dinner Plans',
+    accent: 'To Owambe Nights.',
+    description: 'Jewellery that shows up beautifully for every invitation.',
+    deadline: '',
+    cta: 'Find Your Piece',
+    href: '/shop',
+    image: '/images/christmas-burgundy.webp',
   },
   {
-    headline: 'Little luxuries,',
-    accent: 'big feeling.',
-    description: 'Gold that stays with you — from Christmas morning to every ordinary day after.',
-    deadline: 'Won’t tarnish. Won’t fade. Won’t disappoint.',
-    cta: 'Shop gold pieces',
-    href: '/shop?finish=gold',
+    eyebrow: 'Beyond the season',
+    headline: 'Not Just for',
+    accent: 'The Festivities.',
+    description: 'Your favourite pieces deserve a place in the everyday, too.',
+    deadline: '',
+    cta: 'Explore the Collection',
+    href: '/shop',
     image: '/images/christmas-closeup.webp',
+  },
+  {
+    eyebrow: 'One last detail',
+    headline: 'The Look Is Almost',
+    accent: 'Complete.',
+    description: 'Find the finishing touch your festive outfits have been waiting for.',
+    deadline: '',
+    cta: 'Shop Amapels',
+    href: '/shop',
+    // TODO(festive): swap for the 5th supplied image when it arrives — this
+    // currently reuses the slide 1 photo so all five slides look distinct.
+    image: '/images/christmas-gold.webp',
   },
 ] as const
 
@@ -95,7 +114,7 @@ export default function ChristmasHero() {
       <div aria-hidden="true" className="absolute inset-0">
         <AnimatePresence initial={false} mode="sync">
           <motion.div
-            key={slide.image}
+            key={activeSlide}
             className="absolute inset-0"
             initial={{ opacity: 1, scale: 1.035 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -137,15 +156,22 @@ export default function ChristmasHero() {
             aria-hidden="true"
             className="mb-5 block h-[2px] w-10 rounded-full bg-[linear-gradient(90deg,#e2564b_0%,#2f8f5b_100%)] sm:mb-7"
           />
+          {slide.eyebrow && (
+            <motion.span variants={line} className="mb-3 block text-[9px] font-medium uppercase tracking-[0.24em] text-[#b9dfc4] sm:mb-4 sm:text-[10px]">
+              {slide.eyebrow}
+            </motion.span>
+          )}
           <motion.h1 variants={line} className="text-balance font-serif text-[clamp(2rem,9vw,3.5rem)] font-light leading-[0.98] tracking-[-0.035em] lg:text-[clamp(2.5rem,5vw,4rem)]">
             {slide.headline}<br /> <span className="text-[#e8cc91]">{slide.accent}</span>
           </motion.h1>
           <motion.p variants={line} className="mt-5 max-w-[480px] text-sm leading-7 text-white/75 sm:mt-7 sm:text-base sm:leading-8">
             {slide.description}
           </motion.p>
-          <motion.p variants={line} className="mt-5 text-[9px] font-medium uppercase tracking-[0.2em] text-[#b9dfc4] sm:mt-7 sm:text-[10px]">
-            {slide.deadline}
-          </motion.p>
+          {slide.deadline && (
+            <motion.p variants={line} className="mt-5 text-[9px] font-medium uppercase tracking-[0.2em] text-[#b9dfc4] sm:mt-7 sm:text-[10px]">
+              {slide.deadline}
+            </motion.p>
+          )}
           <motion.div variants={line}>
             <Link href={slide.href} className="group mt-7 inline-flex min-h-12 items-center gap-4 bg-[#e8c27e] px-6 text-[9px] font-medium uppercase tracking-[0.18em] text-[#24170e] transition-colors hover:bg-[#f1d49f] sm:mt-9 sm:text-[10px]">
               {slide.cta} <ArrowRight size={15} className="transition-transform group-hover:translate-x-1" />
@@ -156,7 +182,7 @@ export default function ChristmasHero() {
       <div className="absolute bottom-20 left-5 z-10 flex items-center gap-1 sm:left-10 lg:bottom-8 lg:left-[8vw]" aria-label="Festive slides">
         {christmasSlides.map((item, index) => (
           <button
-            key={item.image}
+            key={index}
             type="button"
             aria-label={`Show festive slide ${index + 1}`}
             aria-current={index === activeSlide}
