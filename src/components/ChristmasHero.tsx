@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'framer-motion'
-import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 
@@ -30,6 +29,7 @@ const christmasSlides = [
     cta: 'Shop the Festive Edit',
     href: '/shop',
     image: '/images/christmas-gold.webp',
+    mobileImage: '/images/christmas-gold-mobile.webp',
   },
   {
     eyebrow: 'Gifts with meaning',
@@ -40,6 +40,7 @@ const christmasSlides = [
     cta: 'Shop Gifts',
     href: '/gift-guide',
     image: '/images/christmas-silver.webp',
+    mobileImage: '/images/christmas-silver-mobile.webp',
   },
   {
     eyebrow: 'Made for the moment',
@@ -50,6 +51,7 @@ const christmasSlides = [
     cta: 'Find Your Piece',
     href: '/shop',
     image: '/images/christmas-burgundy.webp',
+    mobileImage: '/images/christmas-burgundy-mobile.webp',
   },
   {
     eyebrow: 'Beyond the season',
@@ -60,6 +62,7 @@ const christmasSlides = [
     cta: 'Explore the Collection',
     href: '/shop',
     image: '/images/christmas-closeup.webp',
+    mobileImage: '/images/christmas-closeup-mobile.webp',
   },
   {
     eyebrow: 'One last detail',
@@ -72,6 +75,7 @@ const christmasSlides = [
     // TODO(festive): swap for the 5th supplied image when it arrives — this
     // currently reuses the slide 1 photo so all five slides look distinct.
     image: '/images/christmas-gold.webp',
+    mobileImage: '/images/christmas-gold-mobile.webp',
   },
 ] as const
 
@@ -116,7 +120,7 @@ export default function ChristmasHero() {
           <motion.div
             key={activeSlide}
             className="absolute inset-0"
-            initial={{ opacity: 1, scale: 1.035 }}
+            initial={{ opacity: 1, scale: 1.02 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0 }}
             transition={{
@@ -124,16 +128,30 @@ export default function ChristmasHero() {
               scale: { duration: prefersReducedMotion ? 0 : 7.2, ease: 'linear' },
             }}
           >
-            <Image
-              src={slide.image}
-              alt=""
-              fill
-              priority={activeSlide === 0}
-              fetchPriority={activeSlide === 0 ? 'high' : 'auto'}
-              sizes="100vw"
-              quality={88}
-              className="object-contain object-top lg:object-center"
-            />
+            {/*
+              Art direction: phones get the portrait crop, desktop gets the
+              wide one. Both are pre-sized WebP, so no optimisation is lost.
+
+              All four photos are composed with the model on the right and
+              empty backdrop on the left, so on desktop we pin the frame to
+              the right. Centring the crop (the previous behaviour) trimmed
+              the same amount off both sides, and the right-hand slice is
+              exactly where the hands, rings and bracelets sit — that is the
+              "cut off on the right" edge. Anchoring right spends the crop on
+              the empty backdrop instead and keeps the subject whole. The
+              portrait crops already fit phones, so those stay centred.
+            */}
+            <picture>
+              <source media="(max-width: 1023px)" srcSet={slide.mobileImage} />
+              <img
+                src={slide.image}
+                alt=""
+                fetchPriority={activeSlide === 0 ? 'high' : 'auto'}
+                loading={activeSlide === 0 ? 'eager' : 'lazy'}
+                decoding="async"
+                className="absolute inset-0 h-full w-full object-cover object-top lg:object-right-top"
+              />
+            </picture>
           </motion.div>
         </AnimatePresence>
         <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(20,14,10,0.58)_0%,rgba(20,14,10,0.4)_42%,rgba(20,14,10,0.08)_100%)]" />
