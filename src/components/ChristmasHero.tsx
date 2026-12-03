@@ -133,23 +133,28 @@ export default function ChristmasHero() {
               wide one. Both are pre-sized WebP, so no optimisation is lost.
 
               All four photos are composed with the model on the right and
-              empty backdrop on the left, so on desktop we pin the frame to
+              empty backdrop on the left, so in landscape we pin the frame to
               the right. Centring the crop (the previous behaviour) trimmed
               the same amount off both sides, and the right-hand slice is
               exactly where the hands, rings and bracelets sit — that is the
               "cut off on the right" edge. Anchoring right spends the crop on
-              the empty backdrop instead and keeps the subject whole. The
-              portrait crops already fit phones, so those stay centred.
+              the empty backdrop instead and keeps the subject whole.
+
+              The portrait crops are chosen by orientation, not width: a
+              1000px-wide laptop window is landscape and must get the wide
+              photo. A width switch handed it the 640x941 portrait file, which
+              then had to be cropped vertically to fit and showed only the top
+              of the model's head.
             */}
             <picture>
-              <source media="(max-width: 1023px)" srcSet={slide.mobileImage} />
+              <source media="(orientation: portrait)" srcSet={slide.mobileImage} />
               <img
                 src={slide.image}
                 alt=""
                 fetchPriority={activeSlide === 0 ? 'high' : 'auto'}
                 loading={activeSlide === 0 ? 'eager' : 'lazy'}
                 decoding="async"
-                className="absolute inset-0 h-full w-full object-cover object-top lg:object-right-top"
+                className="absolute inset-0 h-full w-full object-cover object-top landscape:object-right-top"
               />
             </picture>
           </motion.div>
