@@ -72,10 +72,8 @@ const christmasSlides = [
     deadline: '',
     cta: 'Shop Amapels',
     href: '/shop',
-    // TODO(festive): swap for the 5th supplied image when it arrives — this
-    // currently reuses the slide 1 photo so all five slides look distinct.
-    image: '/images/christmas-gold.webp',
-    mobileImage: '/images/christmas-gold-mobile.webp',
+    image: '/images/christmas-nameplate.webp',
+    mobileImage: '/images/christmas-nameplate-mobile.webp',
   },
 ] as const
 
