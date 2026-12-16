@@ -22,6 +22,7 @@ interface CartState {
   addItem: (product: Omit<CartItem, 'quantity'>, quantity?: number) => void
   removeItem: (id: string) => void
   updateQuantity: (id: string, quantity: number) => void
+  syncPrices: (prices: Record<string, number>) => void
   clearCart: () => void
   clearCartOnNewSession: () => void
   
@@ -122,6 +123,17 @@ export const useCartStore = create<CartState>()(
               ? { ...item, quantity: Math.min(Math.max(1, quantity), 99) }
               : item
           )
+        }))
+      },
+
+      // Refresh displayed prices when the catalogue changed since an item was added.
+      syncPrices: (prices) => {
+        set((state) => ({
+          items: state.items.map((item) => {
+            const price = prices[item.id]
+            if (typeof price !== 'number' || !Number.isFinite(price)) return item
+            return { ...item, price: `₦${Math.round(price).toLocaleString('en-NG')}` }
+          })
         }))
       },
 

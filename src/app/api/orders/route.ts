@@ -142,8 +142,10 @@ export async function POST(request: NextRequest) {
         postalCode: orderData.shippingAddress.postalCode?.trim() || '',
         country: orderData.shippingAddress.country.trim()
       },
-      payment_reference: orderData.paymentReference?.trim() || null,
-      payment_status: orderData.paymentStatus || 'pending',
+      // Public callers may create an order, but only the payment flow
+      // (Bachs verification/webhook) may mark one paid.
+      payment_reference: null,
+      payment_status: 'pending',
       subtotal: Math.round(orderData.subtotal * 100) / 100,
       shipping_cost: Math.round((orderData.shippingCost || 0) * 100) / 100,
       tax: Math.round((orderData.tax || 0) * 100) / 100,

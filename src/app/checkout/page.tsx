@@ -7,11 +7,12 @@ import { ArrowLeft, ArrowRight, Check, Lock, CreditCard, Truck, AlertCircle, Wif
 import Link from 'next/link'
 import Image from 'next/image'
 import { useCartStore } from '@/store/newCartStore'
-import { 
-  useCheckoutStore, 
+import {
+  useCheckoutStore,
   type ShippingData
 } from '@/store/checkoutStore'
-import { initializePaystackPayment, nairaToKobo, generateReference, loadPaystackScript } from '@/lib/paystack'
+import { openBachsCheckout } from '@/lib/bachsClient'
+import { calculateTotals, formatNaira } from '@/lib/pricing'
 import { customerLogout, isCustomerAuthenticated, getCachedSession, getServerSession } from '@/lib/customerAuth'
 import Toast from '@/components/Toast'
 
@@ -124,16 +125,14 @@ export default function CheckoutPage() {
   const [toastType, setToastType] = useState<'success' | 'error'>('success')
   const [isOnline, setIsOnline] = useState(true)
   const [paymentProcessing, setPaymentProcessing] = useState(false)
-  const [paystackReady, setPaystackReady] = useState(false)
-  const [systemErrors, setSystemErrors] = useState<string[]>([])
-  const paymentAttemptRef = useRef(0)
+  const completionHandledRef = useRef(false)
   const [marketingOptIn, setMarketingOptIn] = useState(false)
   
   // Returning-customer session (optional — guests check out without it)
   const [customerSession, setCustomerSession] = useState<{ email: string; name: string } | null>(null)
   
   // Store hooks with error handling
-  const { items, getTotalPrice, clearCart, isLoaded } = useCartStore()
+  const { items, getSubtotal, clearCart, syncPrices, isLoaded } = useCartStore()
   const {
     currentStep,
     shippingData,
@@ -149,10 +148,8 @@ export default function CheckoutPage() {
   } = useCheckoutStore()
 
   // Memoized calculations for performance
-  const subtotal = useMemo(() => getTotalPrice(), [getTotalPrice])
-  const shipping = useMemo(() => subtotal > 0 ? 2500 : 0, [subtotal])
-  const tax = useMemo(() => Math.round(subtotal * 0.075), [subtotal]) // 7.5% VAT
-  const total = useMemo(() => subtotal + shipping + tax, [subtotal, shipping, tax])
+  const totals = useMemo(() => calculateTotals(getSubtotal()), [getSubtotal])
+  const { subtotal, shipping, tax, total } = totals
 
   // Effects with error handling
   useEffect(() => {
@@ -226,52 +223,6 @@ export default function CheckoutPage() {
     }
   }, [customerSession, shippingData.email, shippingData.firstName, shippingData.lastName, updateShipping])
 
-  // Validate environment and load Paystack
-  useEffect(() => {
-    const initializePayment = async () => {
-      const errors: string[] = []
-      
-      // Check Paystack configuration with detailed logging
-      const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY
-      console.log('Paystack Public Key Check:', {
-        exists: !!publicKey,
-        length: publicKey?.length,
-        prefix: publicKey?.substring(0, 7),
-        isTest: publicKey?.startsWith('pk_test_'),
-        isLive: publicKey?.startsWith('pk_live_')
-      })
-      
-      if (!publicKey) {
-        errors.push('Payment system configuration error: Missing public key')
-      } else if (!publicKey.startsWith('pk_test_') && !publicKey.startsWith('pk_live_')) {
-        errors.push('Payment system configuration error: Invalid key format')
-      }
-      
-      try {
-        const scriptLoaded = await loadPaystackScript()
-        if (!scriptLoaded) {
-          errors.push('Payment gateway could not be loaded. Please check your connection and try again.')
-        } else {
-          setPaystackReady(true)
-          console.log('Paystack script loaded successfully')
-        }
-      } catch (error) {
-        console.error('Paystack script loading error:', error)
-        errors.push('Failed to initialize payment system')
-      }
-      
-      setSystemErrors(errors)
-      
-      if (errors.length > 0) {
-        console.error('Payment initialization errors:', errors)
-      }
-    }
-    
-    if (mounted) {
-      initializePayment()
-    }
-  }, [mounted])
-
   // Redirect if cart is empty (only after hydration)
   useEffect(() => {
     if (mounted && isLoaded && items.length === 0) {
@@ -301,14 +252,103 @@ export default function CheckoutPage() {
     setCustomerSession(null)
   }, [])
 
-  // Enhanced payment handler with comprehensive error handling
-  const handlePaystackPayment = useCallback(async () => {
-    // Prevent double submission
-    if (paymentProcessing || loading) {
-      return
+  // Ask the server to check the Bachs session. The webhook may land first, so a
+  // 409 just means "not final yet" and is retried for a short while.
+  const confirmOrder = useCallback(async (checkoutId: string) => {
+    let lastError: Error | null = null
+
+    for (let attempt = 0; attempt < 10; attempt++) {
+      try {
+        const response = await fetch('/api/bachs/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ checkoutId }),
+        })
+        const result = await response.json().catch(() => ({} as any))
+
+        if (response.ok && result?.success && result?.order) {
+          return result.order
+        }
+
+        if (response.status === 409) {
+          await new Promise((resolve) => setTimeout(resolve, 1200 + attempt * 400))
+          continue
+        }
+
+        throw new Error(result?.error || `Payment verification failed (${response.status})`)
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error('Payment verification failed')
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+      }
     }
 
-    // Check network connectivity
+    throw lastError || new Error('Your payment is still being confirmed. Please check your email shortly.')
+  }, [])
+
+  const redirectToConfirmation = useCallback((order: any) => {
+    const orderNumber = order?.orderNumber || ''
+    const trackingNumber =
+      order?.trackingNumber ||
+      `TRK-${String(orderNumber).replace(/[^a-zA-Z0-9]/g, '').toUpperCase()}-${Date.now().toString().slice(-6)}`
+    const amount = formatNaira(Number(order?.total ?? total))
+
+    const confirmationParams = new URLSearchParams({
+      ref: orderNumber,
+      tracking: trackingNumber,
+      payment_ref: order?.paymentReference || '',
+      amount,
+      email: order?.customerEmail || shippingData.email.trim(),
+      newsletter: '0',
+    })
+
+    // Store order data for the receipt on the confirmation page.
+    try {
+      sessionStorage.setItem(
+        'lastOrder',
+        JSON.stringify({
+          customerName: order?.customerName,
+          customerPhone: order?.customerPhone,
+          items: (order?.items || []).map((item: any) => ({
+            name: item.name,
+            quantity: item.quantity,
+            price: item.price,
+          })),
+          shippingAddress: order?.shippingAddress,
+          subtotal: order?.subtotal ?? subtotal,
+          shippingCost: order?.shippingCost ?? shipping,
+          tax: order?.tax ?? tax,
+        })
+      )
+    } catch {}
+
+    // Remember customer details for next time (guest convenience).
+    try {
+      localStorage.setItem(
+        CUSTOMER_INFO_KEY,
+        JSON.stringify({
+          firstName: shippingData.firstName.trim(),
+          lastName: shippingData.lastName.trim(),
+          email: shippingData.email.trim(),
+          phone: shippingData.phone.trim(),
+          address: shippingData.address.trim(),
+          city: shippingData.city.trim(),
+          state: shippingData.state.trim(),
+          postalCode: shippingData.postalCode.trim(),
+          country: shippingData.country.trim(),
+        })
+      )
+    } catch {}
+
+    clearCart()
+    resetCheckout()
+
+    window.location.href = `/order-confirmation?${confirmationParams.toString()}`
+  }, [total, subtotal, shipping, tax, shippingData, clearCart, resetCheckout])
+
+  // Create the checkout on our server, then pay in the Bachs overlay.
+  const handleBachsPayment = useCallback(async () => {
+    if (paymentProcessing || loading) return
+
     if (!isOnline) {
       setToastMessage('❌ No internet connection. Please check your network and try again.')
       setToastType('error')
@@ -316,331 +356,152 @@ export default function CheckoutPage() {
       return
     }
 
-    // Check system readiness
-    if (systemErrors.length > 0) {
-      setToastMessage(`❌ System Error: ${systemErrors[0]}`)
+    if (!shippingData.email || !shippingData.firstName || !shippingData.lastName) {
+      setToastMessage('❌ Please complete your delivery information.')
       setToastType('error')
       setShowToast(true)
       return
     }
 
-    if (!paystackReady) {
-      setToastMessage('❌ Payment system is not ready. Please refresh and try again.')
+    if (items.length === 0 || total <= 0) {
+      setToastMessage('❌ Your bag is empty.')
       setToastType('error')
       setShowToast(true)
       return
     }
 
-    paymentAttemptRef.current += 1
+    completionHandledRef.current = false
     setPaymentProcessing(true)
     setLoading(true)
-    
+
     try {
-      const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY
-      
-      console.log('Payment Handler - Key Check:', {
-        exists: !!publicKey,
-        length: publicKey?.length,
-        prefix: publicKey?.substring(0, 10),
-        isTest: publicKey?.startsWith('pk_test_'),
-        fullKey: publicKey // Remove this in production
-      })
-      
-      if (!publicKey) {
-        throw new Error('Payment configuration error: Missing public key')
-      }
-      
-      if (!publicKey.startsWith('pk_test_') && !publicKey.startsWith('pk_live_')) {
-        throw new Error('Payment configuration error: Invalid key format')
-      }
-
-      // Validate required data before proceeding
-      if (!shippingData.email || !shippingData.firstName || !shippingData.lastName) {
-        throw new Error('Missing customer information')
-      }
-
-      if (items.length === 0 || total <= 0) {
-        throw new Error('Invalid order amount')
-      }
-
-      const reference = generateReference()
-      
-      setToastMessage('🔄 Initializing secure payment...')
+      setToastMessage('🔄 Opening secure payment...')
       setToastType('success')
       setShowToast(true)
 
-      await initializePaystackPayment({
-        publicKey,
-        email: shippingData.email.trim(),
-        amount: nairaToKobo(total),
-        currency: 'NGN',
-        ref: reference,
-        metadata: {
-          customerName: `${shippingData.firstName.trim()} ${shippingData.lastName.trim()}`,
-          customerPhone: shippingData.phone.trim(),
+      const response = await fetch('/api/bachs/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer: {
+            name: `${shippingData.firstName.trim()} ${shippingData.lastName.trim()}`,
+            email: shippingData.email.trim(),
+            phone: shippingData.phone.trim(),
+          },
           shippingAddress: {
             street: shippingData.address.trim(),
             city: shippingData.city.trim(),
             state: shippingData.state.trim(),
             postalCode: shippingData.postalCode.trim(),
-            country: shippingData.country.trim()
+            country: shippingData.country.trim(),
           },
-          items: items.map(item => ({
-            id: item.id,
-            name: item.name,
-            quantity: item.quantity,
-            price: parseInt(item.price.replace(/[₦,]/g, ''))
-          })),
-          attemptNumber: paymentAttemptRef.current
-        },
-        onSuccess: async (response) => {
-          console.log('Payment successful:', response)
-          
-          setToastMessage('🎉 Payment successful! Creating your order...')
+          items: items.map((item) => ({ productId: item.id, quantity: item.quantity })),
+          marketingOptIn,
+          expectedTotal: total,
+        }),
+      })
+
+      const result = await response.json().catch(() => ({} as any))
+
+      if (!response.ok) {
+        if (result?.code === 'PRICE_CHANGED') {
+          if (Array.isArray(result.items)) {
+            syncPrices(
+              Object.fromEntries(
+                result.items.map((item: any) => [item.productId, Number(item.price)])
+              )
+            )
+          }
+          throw new Error('Bag prices were updated. Please check the new total and try again.')
+        }
+        throw new Error(result?.error || 'Could not start the payment')
+      }
+
+      await openBachsCheckout(result.checkoutUrl, (event) => {
+        if (event.type === 'checkout.completed') {
+          if (completionHandledRef.current) return
+          completionHandledRef.current = true
+
+          setToastMessage('🎉 Payment received! Confirming your order...')
           setToastType('success')
           setShowToast(true)
-          
-          try {
-            // Verify payment with retry logic
-            let verifySuccess = false
-            let verifyAttempts = 0
-            const maxVerifyAttempts = 3
-            
-            while (!verifySuccess && verifyAttempts < maxVerifyAttempts) {
-              verifyAttempts++
-              
-              try {
-                const verifyController = new AbortController()
-                const verifyTimeout = setTimeout(() => verifyController.abort(), 15000)
-                
-                const verifyResponse = await fetch('/api/verify-payment', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ reference: response.reference }),
-                  signal: verifyController.signal
-                })
-                
-                clearTimeout(verifyTimeout)
-                
-                if (!verifyResponse.ok) {
-                  throw new Error(`Verification failed: ${verifyResponse.status}`)
-                }
-                
-                const verifyData = await verifyResponse.json()
-                
-                if (verifyData.success) {
-                  verifySuccess = true
-                  
-                  // Create order with retry logic
-                  let orderSuccess = false
-                  let orderAttempts = 0
-                  const maxOrderAttempts = 3
-                  
-                  while (!orderSuccess && orderAttempts < maxOrderAttempts) {
-                    orderAttempts++
-                    
-                    try {
-                      const orderController = new AbortController()
-                      const orderTimeout = setTimeout(() => orderController.abort(), 20000)
-                      
-                      const orderResponse = await fetch('/api/orders', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          customerName: `${shippingData.firstName.trim()} ${shippingData.lastName.trim()}`,
-                          customerEmail: shippingData.email.trim(),
-                          customerPhone: shippingData.phone.trim(),
-                          items: items.map(item => ({
-                            productId: item.id,
-                            name: item.name,
-                            price: parseInt(item.price.replace(/[₦,]/g, '')),
-                            quantity: item.quantity,
-                            image: item.image
-                          })),
-                          shippingAddress: {
-                            street: shippingData.address.trim(),
-                            city: shippingData.city.trim(),
-                            state: shippingData.state.trim(),
-                            postalCode: shippingData.postalCode.trim(),
-                            country: shippingData.country.trim()
-                          },
-                          paymentReference: response.reference,
-                          paymentStatus: 'paid',
-                          marketingOptIn,
-                          subtotal,
-                          shippingCost: shipping,
-                          total,
-                          metadata: {
-                            paymentAttempt: paymentAttemptRef.current,
-                            verifyAttempts,
-                            orderAttempts
-                          }
-                        }),
-                        signal: orderController.signal
-                      })
-                      
-                      clearTimeout(orderTimeout)
-                      
-                      if (orderResponse.ok) {
-                        orderSuccess = true
-                        const orderResult = await orderResponse.json()
-                        const orderNumber = orderResult?.order?.orderNumber || response.reference
-                        const trackingNumber = orderResult?.order?.trackingNumber || `TRK-${orderNumber.replace(/[^a-zA-Z0-9]/g, '').toUpperCase()}-${Date.now().toString().slice(-6)}`
-                        const amount = new Intl.NumberFormat('en-NG', {
-                          style: 'currency',
-                          currency: 'NGN',
-                          maximumFractionDigits: 0
-                        }).format(total)
-                        const confirmationParams = new URLSearchParams({
-                          ref: orderNumber,
-                          tracking: trackingNumber,
-                          payment_ref: response.reference,
-                          amount,
-                          email: shippingData.email.trim(),
-                          newsletter: orderResult?.newsletterSubscribed ? '1' : '0'
-                        })
-                        
-                        // Store order data for receipt
-                        try {
-                          sessionStorage.setItem('lastOrder', JSON.stringify({
-                            customerName: `${shippingData.firstName.trim()} ${shippingData.lastName.trim()}`,
-                            customerEmail: shippingData.email.trim(),
-                            customerPhone: shippingData.phone.trim(),
-                            items: items.map(item => ({
-                              name: item.name,
-                              quantity: item.quantity,
-                              price: parseInt(item.price.replace(/[₦,]/g, ''))
-                            })),
-                            shippingAddress: {
-                              street: shippingData.address.trim(),
-                              city: shippingData.city.trim(),
-                              state: shippingData.state.trim(),
-                              postalCode: shippingData.postalCode.trim(),
-                              country: shippingData.country.trim()
-                            },
-                            subtotal,
-                            shippingCost: shipping,
-                            tax
-                          }))
-                        } catch {}
-                        
-                        console.log('Order successful, redirecting to confirmation with params:', confirmationParams.toString())
-                        
-                        setToastMessage('✨ Order placed successfully! Redirecting...')
-                        setToastType('success')
-                        setShowToast(true)
-                        
-                        // Remember customer details for next time (guest convenience)
-                        try {
-                          localStorage.setItem(CUSTOMER_INFO_KEY, JSON.stringify({
-                            firstName: shippingData.firstName.trim(),
-                            lastName: shippingData.lastName.trim(),
-                            email: shippingData.email.trim(),
-                            phone: shippingData.phone.trim(),
-                            address: shippingData.address.trim(),
-                            city: shippingData.city.trim(),
-                            state: shippingData.state.trim(),
-                            postalCode: shippingData.postalCode.trim(),
-                            country: shippingData.country.trim()
-                          }))
-                        } catch {}
 
-                        // Clear cart and redirect immediately
-                        clearCart()
-                        resetCheckout()
-                        
-                        // Immediate redirect without delay
-                        window.location.href = `/order-confirmation?${confirmationParams.toString()}`
-                      } else {
-                        throw new Error(`Order creation failed: ${orderResponse.status}`)
-                      }
-                    } catch (orderError) {
-                      console.error(`Order attempt ${orderAttempts} failed:`, orderError)
-                      if (orderAttempts >= maxOrderAttempts) {
-                        throw new Error('Order creation failed after multiple attempts')
-                      }
-                      // Wait before retry
-                      await new Promise(resolve => setTimeout(resolve, 1000 * orderAttempts))
-                    }
-                  }
-                } else {
-                  throw new Error(verifyData.message || 'Payment verification failed')
-                }
-              } catch (verifyError) {
-                console.error(`Verify attempt ${verifyAttempts} failed:`, verifyError)
-                if (verifyAttempts >= maxVerifyAttempts) {
-                  throw new Error('Payment verification failed after multiple attempts')
-                }
-                // Wait before retry
-                await new Promise(resolve => setTimeout(resolve, 2000 * verifyAttempts))
-              }
-            }
-          } catch (error) {
-            console.error('Post-payment processing failed:', error)
-            
-            // More detailed error logging for debugging
-            let errorDetails = 'Unknown error'
-            if (error instanceof Error) {
-              errorDetails = error.message
-              console.error('Error stack:', error.stack)
-            }
-            
-            // Check if it's a network error
-            if (error && typeof error === 'object' && 'response' in error) {
-              const axiosError = error as any
-              console.error('Axios error details:', {
-                status: axiosError.response?.status,
-                statusText: axiosError.response?.statusText,
-                data: axiosError.response?.data,
-                config: axiosError.config
-              })
-              errorDetails = `HTTP ${axiosError.response?.status}: ${axiosError.response?.data?.error || axiosError.response?.statusText || 'Unknown server error'}`
-            }
-            
-            setToastMessage(`❌ Payment successful but order processing failed. Reference: ${response.reference}. Error: ${errorDetails}. Please contact support.`)
-            setToastType('error')
-            setShowToast(true)
-          } finally {
-            setLoading(false)
-            setPaymentProcessing(false)
-          }
-        },
-        onClose: () => {
+          confirmOrder(result.checkoutId)
+            .then((order) => redirectToConfirmation(order))
+            .catch((error) => {
+              console.error('Order confirmation failed:', error)
+              setToastMessage(
+                `Payment received, but we could not confirm the order automatically. Reference: ${result.reference}. Please contact support if you do not receive an email.`
+              )
+              setToastType('error')
+              setShowToast(true)
+              setLoading(false)
+              setPaymentProcessing(false)
+            })
+          return
+        }
+
+        if (event.type === 'checkout.failed') {
+          setToastMessage('❌ Payment failed. Please try another payment method.')
+          setToastType('error')
+          setShowToast(true)
           setLoading(false)
           setPaymentProcessing(false)
+          return
+        }
+
+        if (event.type === 'checkout.expired') {
+          setToastMessage('❌ The payment window expired. Please try again.')
+          setToastType('error')
+          setShowToast(true)
+          setLoading(false)
+          setPaymentProcessing(false)
+          return
+        }
+
+        if (event.type === 'checkout.error') {
+          console.error('Bachs checkout error:', event.data)
+          setToastMessage('❌ The payment window could not start. Please try again.')
+          setToastType('error')
+          setShowToast(true)
+          setLoading(false)
+          setPaymentProcessing(false)
+          return
+        }
+
+        if (event.type === 'checkout.closed' && !completionHandledRef.current) {
           setToastMessage('Payment was cancelled')
           setToastType('error')
           setShowToast(true)
-          console.log('Payment cancelled')
+          setLoading(false)
+          setPaymentProcessing(false)
         }
       })
     } catch (error) {
-      console.error('Payment initialization failed:', error)
-      let errorMessage = '❌ Payment failed. '
-      
-      if (error instanceof Error) {
-        if (error.message.includes('configuration')) {
-          errorMessage += 'System configuration error. Please try again later.'
-        } else if (error.message.includes('network')) {
-          errorMessage += 'Network error. Please check your connection.'
-        } else if (error.message.includes('customer information')) {
-          errorMessage += 'Please complete all required fields.'
-        } else if (error.message.includes('amount')) {
-          errorMessage += 'Invalid order amount. Please refresh and try again.'
-        } else {
-          errorMessage += 'Please try again or contact support.'
-        }
-      } else {
-        errorMessage += 'Please try again or contact support.'
-      }
-      
-      setToastMessage(errorMessage)
+      console.error('Payment start failed:', error)
+      setToastMessage(
+        error instanceof Error && error.message
+          ? `❌ ${error.message}`
+          : '❌ Payment failed. Please try again or contact support.'
+      )
       setToastType('error')
       setShowToast(true)
       setLoading(false)
       setPaymentProcessing(false)
     }
-  }, [shippingData, items, subtotal, shipping, total, setLoading, clearCart, resetCheckout, router, isOnline, systemErrors, paystackReady, paymentProcessing, loading])
+  }, [
+    paymentProcessing,
+    loading,
+    isOnline,
+    shippingData,
+    items,
+    total,
+    marketingOptIn,
+    setLoading,
+    confirmOrder,
+    redirectToConfirmation,
+    syncPrices,
+  ])
 
   // Optimized input change handlers using proper typing
   const handleShippingChange = useCallback((field: keyof ShippingData) => 
@@ -684,15 +545,11 @@ export default function CheckoutPage() {
       />
       
       {/* System Status Bar */}
-      {(!isOnline || systemErrors.length > 0) && (
+      {!isOnline && (
         <div className="fixed top-16 sm:top-20 left-0 right-0 z-50 bg-red-600 text-white px-4 py-2 text-sm safe-top">
           <div className="section-shell flex items-center justify-center gap-2">
             <AlertCircle size={16} />
-            {!isOnline ? (
-              <span className="text-center">No internet connection. Please check your network.</span>
-            ) : (
-              <span className="text-center">{systemErrors[0]}</span>
-            )}
+            <span className="text-center">No internet connection. Please check your network.</span>
           </div>
         </div>
       )}
@@ -949,8 +806,8 @@ export default function CheckoutPage() {
                         <CreditCard size={16} className="md:w-5 md:h-5 text-gold-ink" />
                       </div>
                       <div>
-                        <p className="font-medium text-ink text-sm md:text-base">Card, bank transfer & USSD — via Paystack</p>
-                        <p className="text-xs md:text-sm text-ink/70 mt-1">You&apos;ll complete payment securely in the Paystack window. We never see or store your card details.</p>
+                        <p className="font-medium text-ink text-sm md:text-base">Card, bank transfer & OPay — via Bachs</p>
+                        <p className="text-xs md:text-sm text-ink/70 mt-1">You&apos;ll complete payment securely in the Bachs window. We never see or store your card details.</p>
                       </div>
                     </div>
                   </div>
@@ -991,8 +848,8 @@ export default function CheckoutPage() {
                   </button>
                   
                   <button
-                    onClick={handlePaystackPayment}
-                    disabled={loading || paymentProcessing || !isOnline || systemErrors.length > 0 || !paystackReady}
+                    onClick={handleBachsPayment}
+                    disabled={loading || paymentProcessing || !isOnline}
                     className="flex-1 bg-ink text-on-ink py-3 md:py-4 px-4 text-sm font-medium uppercase tracking-wider hover:bg-gold hover:text-black-dark transition-colors rounded-xl flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {loading || paymentProcessing ? (
@@ -1006,18 +863,6 @@ export default function CheckoutPage() {
                         <WifiOff size={16} />
                         <span className="hidden sm:inline">No Connection</span>
                         <span className="sm:hidden">Offline</span>
-                      </>
-                    ) : systemErrors.length > 0 ? (
-                      <>
-                        <AlertCircle size={16} />
-                        <span className="hidden sm:inline">System Error</span>
-                        <span className="sm:hidden">Error</span>
-                      </>
-                    ) : !paystackReady ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-on-ink border-t-transparent rounded-full animate-spin"></div>
-                        <span className="hidden sm:inline">Loading Payment...</span>
-                        <span className="sm:hidden">Loading</span>
                       </>
                     ) : (
                       <>

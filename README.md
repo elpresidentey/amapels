@@ -7,7 +7,7 @@ A modern, elegant e-commerce platform for artisan jewelry, built with Next.js 14
 ### Customer Features
 - **Product Catalog** - Browse curated collections of earrings, necklaces, bracelets, and jewelry sets
 - **Shopping Cart** - Add items, update quantities, and manage selections
-- **Secure Checkout** - Integrated with Paystack for Nigerian payments (₦)
+- **Secure Checkout** - Integrated with Bachs for Nigerian payments (₦)
 - **Order Tracking** - Track order status from processing to delivery
 - **Mobile Responsive** - Optimized experience on all devices
 
@@ -24,7 +24,7 @@ A modern, elegant e-commerce platform for artisan jewelry, built with Next.js 14
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
 - **Database**: MongoDB
-- **Payments**: Paystack
+- **Payments**: Bachs
 - **Animations**: Framer Motion
 - **State Management**: Zustand
 - **Deployment**: Vercel
@@ -34,7 +34,7 @@ A modern, elegant e-commerce platform for artisan jewelry, built with Next.js 14
 - Node.js 18+ 
 - npm or yarn
 - MongoDB database
-- Paystack account
+- Bachs account
 
 ## 🔧 Installation
 
@@ -57,8 +57,8 @@ cp .env.example .env
 Edit `.env` with your configuration:
 ```env
 MONGODB_URI=your_mongodb_connection_string
-NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY=your_paystack_public_key
-PAYSTACK_SECRET_KEY=your_paystack_secret_key
+BACHS_API_KEY=sk_sandbox_your_bachs_secret_key
+BACHS_WEBHOOK_SECRET=your_bachs_webhook_signing_secret
 ADMIN_USERNAME=your_admin_username
 ADMIN_PASSWORD=your_admin_password
 ```
@@ -146,9 +146,9 @@ Default admin route: `/admin/login`
 - Track shipments
 
 ### Payment Integration
-- Paystack payment gateway
-- Secure checkout flow
-- Payment verification
+- Bachs payment gateway (hosted overlay checkout)
+- Server-created checkout sessions with catalogue pricing
+- Payment verification plus signed webhooks
 - Order confirmation
 
 ### Mobile Optimization
@@ -201,7 +201,7 @@ For issues or questions:
 ## 🎉 Acknowledgments
 
 - Next.js team for the amazing framework
-- Paystack for payment integration
+- Bachs for payment integration
 - All contributors and supporters
 
 ---

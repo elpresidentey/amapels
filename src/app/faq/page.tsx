@@ -95,17 +95,16 @@ export default function FAQPage() {
           <ul className="list-disc list-inside space-y-1">
             <li>Debit/Credit Cards (Visa, Mastercard, Verve)</li>
             <li>Bank transfers</li>
-            <li>Mobile money (MTN, Airtel, 9mobile)</li>
-            <li>USSD payments</li>
+            <li>Pay with OPay</li>
           </ul>
-          <p className="mt-2">All payments are processed securely through Paystack with SSL encryption.</p>
+          <p className="mt-2">All payments are processed securely through Bachs with SSL encryption.</p>
         </div>
       )
     },
     {
       category: 'payment',
       question: 'Is my payment information secure?',
-      answer: 'Absolutely. We use Paystack\'s secure payment gateway with 256-bit SSL encryption. We never store your payment information on our servers. All transactions are PCI DSS compliant for maximum security.'
+      answer: 'Absolutely. We use Bachs\'s secure payment gateway with 256-bit SSL encryption. We never store your payment information on our servers. All transactions are PCI DSS compliant for maximum security.'
     },
     {
       category: 'payment',

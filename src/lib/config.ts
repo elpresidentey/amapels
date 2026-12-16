@@ -7,20 +7,20 @@ export const config = {
   nodeEnv: process.env.NODE_ENV || 'development',
   nextPublicUrl: process.env.NEXT_PUBLIC_URL || 'http://localhost:3000',
   
-  // Payment (when implemented)
-  paystackSecretKey: process.env.PAYSTACK_SECRET_KEY || '',
-  paystackPublicKey: process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || '',
-  
+  // Payments (Bachs)
+  bachsApiKey: process.env.BACHS_API_KEY || '',
+  bachsWebhookSecret: process.env.BACHS_WEBHOOK_SECRET || '',
+
   // Email (when implemented)
   emailUser: process.env.EMAIL_USER || '',
   emailPassword: process.env.EMAIL_PASSWORD || '',
-  
+
   // Security
   jwtSecret: process.env.JWT_SECRET || 'your-fallback-secret-key-change-in-production',
-  
+
   // Features flags
   features: {
-    enablePayments: false, // Set to true when Paystack is integrated
+    enablePayments: true, // Checkout uses Bachs (see src/lib/bachs.ts)
     enableEmails: false,   // Set to true when email service is set up
     enableAnalytics: false, // Set to true when analytics is added
   }
@@ -39,8 +39,8 @@ export function validateConfig() {
       errors.push('JWT_SECRET must be set in production')
     }
     
-    if (config.features.enablePayments && !config.paystackSecretKey) {
-      errors.push('PAYSTACK_SECRET_KEY is required when payments are enabled')
+    if (config.features.enablePayments && !config.bachsApiKey) {
+      errors.push('BACHS_API_KEY is required when payments are enabled')
     }
   }
   

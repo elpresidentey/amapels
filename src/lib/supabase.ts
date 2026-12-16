@@ -265,3 +265,81 @@ export async function getOrderByReference(reference: string) {
   if (error) throw error
   return data as Order
 }
+
+export async function getOrderByCheckoutId(checkoutId: string) {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('*')
+    .eq('metadata->>bachs_checkout_id', checkoutId)
+    .limit(1)
+    .maybeSingle()
+
+  if (error) throw error
+  return (data as Order | null) || null
+}
+
+/** Update only the payment-side fields of an order. */
+export async function updateOrderPayment(
+  id: string,
+  patch: {
+    payment_status?: string
+    status?: string
+    payment_reference?: string | null
+    metadata?: Record<string, any> | null
+  }
+) {
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select()
+    .maybeSingle()
+
+  if (error) throw error
+  return (data as Order | null) || null
+}
+
+/**
+ * Atomically move an unpaid order to paid.
+ * Returns null when another request (webhook or browser verification) already
+ * did it, which is what keeps fulfilment and the confirmation email single-shot.
+ */
+export async function markOrderPaid(
+  id: string,
+  patch: { payment_reference?: string | null; metadata?: Record<string, any> | null } = {}
+) {
+  const { data, error } = await supabase
+    .from('orders')
+    .update({
+      payment_status: 'paid',
+      ...(patch.payment_reference !== undefined
+        ? { payment_reference: patch.payment_reference }
+        : {}),
+      ...(patch.metadata !== undefined ? { metadata: patch.metadata } : {}),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .neq('payment_status', 'paid')
+    .select()
+    .maybeSingle()
+
+  if (error) throw error
+  return (data as Order | null) || null
+}
+
+export async function markOrderPaymentFailed(id: string, metadata?: Record<string, any> | null) {
+  const { data, error } = await supabase
+    .from('orders')
+    .update({
+      payment_status: 'failed',
+      ...(metadata !== undefined ? { metadata } : {}),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .eq('payment_status', 'pending')
+    .select()
+    .maybeSingle()
+
+  if (error) throw error
+  return (data as Order | null) || null
+}

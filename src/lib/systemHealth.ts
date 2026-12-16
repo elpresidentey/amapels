@@ -33,47 +33,41 @@ export async function validateEnvironment(): Promise<HealthCheck[]> {
       : 'Missing SUPABASE_SERVICE_ROLE_KEY environment variable',
   })
 
-  // Check Paystack configuration
-  const paystackPublicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY
-  const paystackSecretKey = process.env.PAYSTACK_SECRET_KEY
+  // Check Bachs configuration
+  const bachsApiKey = process.env.BACHS_API_KEY
+  const bachsWebhookSecret = process.env.BACHS_WEBHOOK_SECRET
 
-  if (!paystackPublicKey) {
+  if (!bachsApiKey) {
     checks.push({
-      name: 'Paystack Public Key',
+      name: 'Bachs API Key',
       status: 'fail',
-      message: 'Missing NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY environment variable'
+      message: 'Missing BACHS_API_KEY environment variable'
     })
-  } else if (!paystackPublicKey.startsWith('pk_')) {
+  } else if (!bachsApiKey.startsWith('sk_sandbox_') && !bachsApiKey.startsWith('sk_live_')) {
     checks.push({
-      name: 'Paystack Public Key',
+      name: 'Bachs API Key',
       status: 'fail',
-      message: 'Invalid Paystack public key format'
+      message: 'BACHS_API_KEY must start with sk_sandbox_ or sk_live_'
     })
   } else {
     checks.push({
-      name: 'Paystack Public Key',
+      name: 'Bachs API Key',
       status: 'pass',
-      message: 'Paystack public key configured'
+      message: `Bachs ${bachsApiKey.startsWith('sk_sandbox_') ? 'sandbox' : 'live'} key configured`
     })
   }
 
-  if (!paystackSecretKey) {
+  if (!bachsWebhookSecret) {
     checks.push({
-      name: 'Paystack Secret Key',
-      status: 'fail',
-      message: 'Missing PAYSTACK_SECRET_KEY environment variable'
-    })
-  } else if (!paystackSecretKey.startsWith('sk_')) {
-    checks.push({
-      name: 'Paystack Secret Key',
-      status: 'fail',
-      message: 'Invalid Paystack secret key format'
+      name: 'Bachs Webhook Secret',
+      status: 'warn',
+      message: 'Missing BACHS_WEBHOOK_SECRET; webhook deliveries cannot be verified'
     })
   } else {
     checks.push({
-      name: 'Paystack Secret Key',
+      name: 'Bachs Webhook Secret',
       status: 'pass',
-      message: 'Paystack secret key configured'
+      message: 'Bachs webhook signing secret configured'
     })
   }
 
@@ -132,42 +126,47 @@ export async function checkNetworkConnectivity(): Promise<HealthCheck> {
   }
 }
 
-// Paystack service availability check
-export async function checkPaystackService(): Promise<HealthCheck> {
+// Bachs service availability check
+export async function checkBachsService(): Promise<HealthCheck> {
+  const apiKey = process.env.BACHS_API_KEY?.trim()
+  const baseUrl = process.env.BACHS_API_BASE_URL?.trim() ||
+    (apiKey?.startsWith('sk_live_') ? 'https://api.bachs.io' : 'https://sandbox-api.bachs.io')
+
   try {
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 10000)
 
-    const response = await fetch('https://api.paystack.co/bank', {
+    const response = await fetch(`${baseUrl}/v1/products`, {
       method: 'GET',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
       },
-      signal: controller.signal
+      signal: controller.signal,
     })
 
     clearTimeout(timeoutId)
 
     if (response.ok || response.status === 401) {
-      // 401 is expected without proper auth, but service is available
+      // 401 is expected without a key, but the service is reachable.
       return {
-        name: 'Paystack Service',
+        name: 'Bachs Service',
         status: 'pass',
-        message: 'Paystack API is reachable'
+        message: 'Bachs API is reachable'
       }
     } else {
       return {
-        name: 'Paystack Service',
+        name: 'Bachs Service',
         status: 'warn',
-        message: `Paystack API returned status ${response.status}`,
+        message: `Bachs API returned status ${response.status}`,
         details: { status: response.status, statusText: response.statusText }
       }
     }
   } catch (error) {
     return {
-      name: 'Paystack Service',
+      name: 'Bachs Service',
       status: 'fail',
-      message: 'Cannot reach Paystack API',
+      message: 'Cannot reach Bachs API',
       details: error instanceof Error ? error.message : 'Unknown error'
     }
   }
@@ -327,7 +326,7 @@ export async function performSystemHealthCheck(): Promise<SystemHealthReport> {
   // Run all checks
   checks.push(...await validateEnvironment())
   checks.push(await checkNetworkConnectivity())
-  checks.push(await checkPaystackService())
+  checks.push(await checkBachsService())
   checks.push(checkBrowserCompatibility())
   checks.push(checkLocalStorage())
   
@@ -361,10 +360,9 @@ export function getCriticalErrors(healthReport: SystemHealthReport): string[] {
   healthReport.checks.forEach(check => {
     if (check.status === 'fail') {
       switch (check.name) {
-        case 'Paystack Public Key':
-        case 'Paystack Secret Key':
+        case 'Bachs API Key':
         case 'Network Connectivity':
-        case 'Paystack Service':
+        case 'Bachs Service':
           criticalErrors.push(check.message)
           break
         case 'Browser Compatibility':

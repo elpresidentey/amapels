@@ -52,8 +52,8 @@ Custom copy (`story, material, care, details`) currently uses sensible defaults.
 
 ## 5. Checkout flow
 
-Old: Paystack inline → `/api/orders` → `/api/verify-payment`.
-New: cart items (with `shopifyVariantId`) → `POST /api/shopify/checkout { lines }` → redirect to `checkoutUrl` (Shopify-hosted checkout handles payment, tax, shipping).
+Native (non-Shopify) checkout uses Bachs: `/api/bachs/checkout` → Bachs overlay → `/api/bachs/verify` + webhook.
+Shopify checkout: cart items (with `shopifyVariantId`) → `POST /api/shopify/checkout { lines }` → redirect to `checkoutUrl` (Shopify-hosted checkout handles payment, tax, shipping).
 
 Old Supabase/fallback product IDs cannot check out via Shopify — they lack variant gids. Once Shopify is configured, shop pages serve Shopify IDs automatically.
 

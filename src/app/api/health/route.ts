@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/supabase'
-import { validateEnvironment, checkPaystackService } from '@/lib/systemHealth'
+import { validateEnvironment, checkBachsService } from '@/lib/systemHealth'
 import dbConnect from '@/lib/mongodb'
 
 export async function GET(request: NextRequest) {
@@ -55,10 +55,10 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Paystack service availability
-    if (check === 'all' || check === 'paystack') {
-      const paystackCheck = await checkPaystackService()
-      checks.push(paystackCheck)
+    // Bachs service availability
+    if (check === 'all' || check === 'bachs') {
+      const bachsCheck = await checkBachsService()
+      checks.push(bachsCheck)
     }
 
     // Calculate overall status

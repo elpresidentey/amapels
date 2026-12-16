@@ -16,7 +16,7 @@
 ### ✅ Technical Requirements
 - [x] Checkout system fully functional
 - [x] Order model aligned with checkout data
-- [x] Payment integration with Paystack ready
+- [x] Payment integration with Bachs ready
 - [x] Environment variables documented
 - [x] MVP validation script available
 
@@ -29,8 +29,9 @@
 
 2. **Environment Variables for Vercel**
    - `MONGODB_URI` (production database)
-   - `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` 
-   - `PAYSTACK_SECRET_KEY`
+   - `BACHS_API_KEY` (`sk_live_...` in production)
+   - `BACHS_WEBHOOK_SECRET` (Developer Portal -> Webhooks)
+   - `NEXT_PUBLIC_SITE_URL` (public HTTPS URL, used for checkout return links)
 
 3. **Vercel Configuration**
    - Domain settings
@@ -63,14 +64,14 @@
 2. **Product Details**: /shop/[id]
 3. **Add to Cart**: Functional across all products  
 4. **Checkout Process**: Complete 3-step flow
-5. **Payment**: Paystack integration
+5. **Payment**: Bachs overlay checkout
 6. **Order Confirmation**: Success flow
 
-### Test Cards (Paystack)
-- **Success**: 4084 0840 8408 4081
-- **CVV**: Any 3 digits
-- **Expiry**: Any future date
-- **OTP**: 123456
+### Test Cards (Bachs sandbox)
+- **Success**: any card number not listed below (e.g. 4242 4242 4242 4242)
+- **Declined**: 4000 0000 0000 0002
+- **Insufficient funds**: 4000 0000 0000 9995
+- **Expired card**: 4000 0000 0000 0069
 
 ## Deployment Ready! 🚀
 
