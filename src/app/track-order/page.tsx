@@ -68,11 +68,11 @@ export default function TrackOrderPage() {
         <form onSubmit={handleTrackOrder} className="max-w-2xl mx-auto bg-chrome border border-ink/15 rounded-lg p-6 lg:p-8 space-y-5">
           <div>
             <label htmlFor="orderNumber" className="block text-sm font-medium text-ink mb-2">Order Number or Tracking ID</label>
-            <input id="orderNumber" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="Order or tracking number" className="w-full px-4 py-3 border border-ink/45 rounded-md text-ink placeholder:text-ink/50 focus:ring-2 focus:ring-gold-ink/40 focus:border-ink min-h-[44px] text-base" />
+            <input id="orderNumber" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="Order or tracking number" className="w-full px-4 py-3 border border-ink/45 rounded-md text-ink placeholder:text-ink/60 focus:ring-2 focus:ring-gold-ink/40 focus:border-ink min-h-[44px] text-base" />
           </div>
           <div>
             <label htmlFor="trackingEmail" className="block text-sm font-medium text-ink mb-2">Checkout Email</label>
-            <input id="trackingEmail" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="w-full px-4 py-3 border border-ink/45 rounded-md text-ink placeholder:text-ink/50 focus:ring-2 focus:ring-gold-ink/40 focus:border-ink min-h-[44px] text-base" />
+            <input id="trackingEmail" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="w-full px-4 py-3 border border-ink/45 rounded-md text-ink placeholder:text-ink/60 focus:ring-2 focus:ring-gold-ink/40 focus:border-ink min-h-[44px] text-base" />
           </div>
           <button type="submit" disabled={isLoading} className="w-full flex items-center justify-center gap-2 px-8 py-3 bg-ink text-on-ink text-sm font-medium rounded-md hover:bg-gold hover:text-black-dark transition-colors disabled:opacity-50">
             {isLoading ? <><span className="animate-spin h-4 w-4 border-2 border-on-ink border-t-transparent rounded-full" />Checking...</> : <><Search size={16} />Track Order</>}

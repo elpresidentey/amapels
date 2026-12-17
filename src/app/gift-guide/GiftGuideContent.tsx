@@ -325,7 +325,7 @@ export default function GiftGuideContent() {
                   <Link
                     key={product._id}
                     href={`/shop/${product._id}`}
-                    className="flex items-baseline justify-between gap-3 text-xs text-ink/60 hover:text-ink transition-colors"
+                    className="flex min-h-7 items-baseline justify-between gap-3 py-1 text-xs text-ink/60 hover:text-ink transition-colors"
                   >
                     <span className="truncate">&bull; {product.name}</span>
                     <span className="shrink-0 font-medium text-ink">{normalizePrice(product)}</span>

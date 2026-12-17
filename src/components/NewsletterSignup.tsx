@@ -130,7 +130,7 @@ export default function NewsletterSignup({
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="you@example.com"
-                className="min-w-0 flex-1 border border-ink/45 bg-paper px-4 py-3 text-base text-ink outline-none transition-colors placeholder:text-ink/45 focus:border-ink focus:ring-2 focus:ring-gold-ink/30"
+                className="min-w-0 flex-1 border border-ink/45 bg-paper px-4 py-3 text-base text-ink outline-none transition-colors placeholder:text-ink/60 focus:border-ink focus:ring-2 focus:ring-gold-ink/30"
                 style={{ fontSize: '16px' }}
               />
               <button
@@ -172,7 +172,7 @@ export default function NewsletterSignup({
       )}
 
       {!isSuccess && (
-        <p className="mt-4 text-[11px] leading-relaxed text-ink/50">
+        <p className="mt-4 text-[11px] leading-relaxed text-ink/65">
           By subscribing you agree to receive new arrivals and price drop emails. Unsubscribe
           anytime.
         </p>

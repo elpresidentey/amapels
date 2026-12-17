@@ -50,9 +50,9 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="mb-4 text-[10px] font-medium uppercase tracking-[0.32em] text-ink/65 sm:mb-5">
+            <h2 className="mb-4 text-[10px] font-medium uppercase tracking-[0.32em] text-ink/65 sm:mb-5">
               Discover
-            </h3>
+            </h2>
             <ul className="space-y-2.5">
               {[
                 { href: '/collections', label: 'Collections' },
@@ -74,9 +74,9 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="mb-4 text-[10px] font-medium uppercase tracking-[0.32em] text-ink/65 sm:mb-5">
+            <h2 className="mb-4 text-[10px] font-medium uppercase tracking-[0.32em] text-ink/65 sm:mb-5">
               About
-            </h3>
+            </h2>
             <ul className="space-y-2.5">
               {[
                 { href: '/story', label: 'Our Story' },
@@ -98,9 +98,9 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="mb-4 text-[10px] font-medium uppercase tracking-[0.32em] text-ink/65 sm:mb-5">
+            <h2 className="mb-4 text-[10px] font-medium uppercase tracking-[0.32em] text-ink/65 sm:mb-5">
               Support
-            </h3>
+            </h2>
             <ul className="space-y-2.5">
               {[
                 { href: '/shipping-returns', label: 'Shipping & Returns' },

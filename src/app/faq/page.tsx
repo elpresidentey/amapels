@@ -11,16 +11,21 @@ const FAQAccordion = ({ question, answer, isOpen, onToggle }: {
 }) => {
   return (
     <div className="border-b border-ink/10 last:border-b-0">
-      <button
-        onClick={onToggle}
-        className="w-full flex items-center justify-between py-4 lg:py-6 text-left hover:text-ink transition-colors"
-      >
-        <h3 className="font-medium text-ink pr-4">{question}</h3>
-        <ChevronDown 
-          size={20} 
-          className={`text-ink/60 transition-transform flex-shrink-0 ${isOpen ? 'rotate-180' : ''}`} 
-        />
-      </button>
+      <h2 className="text-base font-medium text-ink">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={isOpen}
+          className="flex w-full items-center justify-between py-4 text-left transition-colors hover:text-ink lg:py-6"
+        >
+          <span className="pr-4">{question}</span>
+          <ChevronDown 
+            aria-hidden="true"
+            size={20} 
+            className={`text-ink/60 transition-transform flex-shrink-0 ${isOpen ? 'rotate-180' : ''}`} 
+          />
+        </button>
+      </h2>
       {isOpen && (
         <div className="pb-4 lg:pb-6">
           <div className="text-ink/70 leading-relaxed prose prose-sm max-w-none">

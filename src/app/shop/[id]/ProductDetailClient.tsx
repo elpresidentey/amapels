@@ -80,9 +80,9 @@ function ProductDescription({ text, title, materials }: { text: string; title: s
       {intro && <p>{renderInline(intro)}</p>}
       {bullets.length > 0 && (
         <div>
-          <h3 className="mb-3 text-[10px] font-medium uppercase tracking-[0.28em] text-gold-ink">
+          <h2 className="mb-3 text-[10px] font-medium uppercase tracking-[0.28em] text-gold-ink">
             Materials &amp; details
-          </h3>
+          </h2>
           <ul className="space-y-2">
             {bullets.map((item, index) => (
               <li key={index} className="flex gap-2.5">
@@ -303,7 +303,7 @@ export default function ProductPage() {
                 disabled={addedToCart || product.available === false || product.stock === 0}
                 className={`btn-premium flex flex-1 items-center justify-center gap-2.5 py-4 text-[10px] font-medium uppercase tracking-[0.22em] transition-colors sm:py-5 sm:text-[11px] ${
                   product.available === false || product.stock === 0
-                    ? 'cursor-not-allowed bg-ink/[0.06] text-ink/45'
+                    ? 'cursor-not-allowed bg-ink/[0.06] text-ink/60'
                     : 'bg-ink text-on-ink hover:bg-ink/90 disabled:bg-gold disabled:text-black-dark'
                 }`}
               >
@@ -348,9 +348,9 @@ export default function ProductPage() {
             >
               {/* Specs */}
               <div>
-                <h3 className="mb-4 text-[10px] font-medium uppercase tracking-[0.28em] text-ink/60">
+                <h2 className="mb-4 text-[10px] font-medium uppercase tracking-[0.28em] text-ink/60">
                   Product Details
-                </h3>
+                </h2>
                 <div className="space-y-2.5 text-sm text-ink/60">
                   <div className="flex gap-4">
                     <span className="w-28 shrink-0 text-[10px] font-medium uppercase tracking-[0.16em] text-ink/60">Category</span>
@@ -378,9 +378,9 @@ export default function ProductPage() {
 
               {/* Details list */}
               <div>
-                <h3 className="mb-4 text-[10px] font-medium uppercase tracking-[0.28em] text-ink/60">
+                <h2 className="mb-4 text-[10px] font-medium uppercase tracking-[0.28em] text-ink/60">
                   Features
-                </h3>
+                </h2>
                 <ul className="space-y-3 text-sm text-ink/60">
                   {(product.details && product.details.length > 0
                     ? product.details
@@ -401,9 +401,9 @@ export default function ProductPage() {
               {/* Care */}
               {product.care && (
                 <div>
-                  <h3 className="mb-3 text-[10px] font-medium uppercase tracking-[0.28em] text-ink/60">
+                  <h2 className="mb-3 text-[10px] font-medium uppercase tracking-[0.28em] text-ink/60">
                     Care
-                  </h3>
+                  </h2>
                   <p className="text-sm leading-relaxed text-ink/65">{product.care}</p>
                 </div>
               )}

@@ -299,7 +299,7 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
         </div>
         <p
           className={`mt-2 flex h-4 items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.14em] ${
-            unavailable || soldOut ? 'text-ink/50' : lowStock ? 'text-gold-ink' : 'text-success'
+            unavailable || soldOut ? 'text-ink/65' : lowStock ? 'text-gold-ink' : 'text-success'
           }`}
         >
           {unavailable ? (

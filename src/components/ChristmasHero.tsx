@@ -200,15 +200,15 @@ export default function ChristmasHero() {
           </motion.div>
       </motion.div>
 
-      <div className="absolute bottom-20 left-5 z-10 flex items-center gap-1 sm:left-10 lg:bottom-8 lg:left-[8vw]" aria-label="Festive slides">
+      <div className="absolute bottom-20 left-5 z-10 flex items-center gap-1 sm:left-10 lg:bottom-8 lg:left-[8vw]" role="group" aria-label="Festive slides">
         {christmasSlides.map((item, index) => (
           <button
             key={index}
             type="button"
             aria-label={`Show festive slide ${index + 1}`}
-            aria-current={index === activeSlide}
+            aria-current={index === activeSlide ? 'true' : undefined}
             onClick={() => setActiveSlide(index)}
-            className="group flex h-6 items-center"
+            className="group flex h-6 min-w-6 items-center justify-center"
           >
             <span
               aria-hidden="true"

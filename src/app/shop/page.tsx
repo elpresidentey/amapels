@@ -130,9 +130,10 @@ function ShopContent({ initialCategory, initialFinish, initialQuery, maxPrice }:
             viewport={{ once: true, margin: '-30px' }}
             transition={{ duration: prefersReducedMotion ? 0.15 : 0.5, ease: [0.22, 1, 0.36, 1] }}
             className="mb-10 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-ink/[0.06] pb-5 sm:mb-12 md:mb-14"
+            role="group"
             aria-label="Filter by finish"
           >
-            <span className="text-[9px] font-medium uppercase tracking-[0.2em] text-ink/45">Finish</span>
+            <span className="text-[9px] font-medium uppercase tracking-[0.2em] text-ink/65">Finish</span>
             {([
               ['gold', 'Gold'],
               ['silver', 'Silver'],
@@ -143,7 +144,7 @@ function ShopContent({ initialCategory, initialFinish, initialQuery, maxPrice }:
                 type="button"
                 onClick={() => setSelectedFinish(selectedFinish === finish ? 'all' : finish)}
                 aria-pressed={selectedFinish === finish}
-                className={`border-b pb-1.5 text-[10px] font-medium uppercase tracking-[0.17em] transition-colors sm:text-[11px] ${selectedFinish === finish ? 'border-gold-ink text-ink' : 'border-transparent text-ink/50 hover:text-ink'}`}
+                className={`border-b pb-1.5 text-[10px] font-medium uppercase tracking-[0.17em] transition-colors sm:text-[11px] ${selectedFinish === finish ? 'border-gold-ink text-ink' : 'border-transparent text-ink/65 hover:text-ink'}`}
               >
                 {label}
               </button>

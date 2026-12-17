@@ -165,7 +165,7 @@ export default function Navbar() {
                 <div className={`col-span-2 grid ${menu.sections.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
                   {menu.sections.map((section, index) => (
                     <section key={section.heading} className={`${index > 0 ? 'pl-5 sm:pl-8' : 'pr-5 sm:pr-8'} ${index < menu.sections.length - 1 ? 'border-r border-ink/10' : ''}`}>
-                      <h2 className="mb-3 border-b border-gold-ink/35 pb-2 text-[9px] font-semibold uppercase tracking-[0.2em] text-ink/50 sm:mb-4">{section.heading}</h2>
+                      <h2 className="mb-3 border-b border-gold-ink/35 pb-2 text-[9px] font-semibold uppercase tracking-[0.2em] text-ink/65 sm:mb-4">{section.heading}</h2>
                       <div className="flex flex-col items-start">
                         {section.links.map((link) => (
                           <Link key={link.label} href={link.href} onClick={closeMenus} className="w-full py-1.5 text-[13px] font-light leading-5 text-ink/75 transition-colors hover:text-gold-ink">
@@ -217,7 +217,7 @@ export default function Navbar() {
                           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden pl-5">
                             {item.sections.map((section) => (
                               <div key={section.heading} className="border-l border-ink/10 py-3 pl-4">
-                                <h2 className="mb-2 text-[9px] font-semibold uppercase tracking-[0.22em] text-ink/45">{section.heading}</h2>
+                                <h2 className="mb-2 text-[9px] font-semibold uppercase tracking-[0.22em] text-ink/65">{section.heading}</h2>
                                 <div className="grid grid-cols-2 gap-x-3 gap-y-1">
                                   {section.links.map((link) => (
                                     <Link key={link.label} href={link.href} onClick={closeMenus} className="py-1.5 text-xs text-ink/70 transition-colors hover:text-gold-ink">{link.label}</Link>

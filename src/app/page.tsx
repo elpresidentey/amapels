@@ -228,7 +228,7 @@ export default function Home() {
                   type="button"
                   onClick={() => setArrivalFinish(finish)}
                   aria-pressed={arrivalFinish === finish}
-                  className={`border-b pb-2 text-[10px] font-medium uppercase tracking-[0.18em] transition-colors sm:text-[11px] ${arrivalFinish === finish ? 'border-gold-ink text-ink' : 'border-transparent text-ink/50 hover:text-ink'}`}
+                  className={`border-b pb-2 text-[10px] font-medium uppercase tracking-[0.18em] transition-colors sm:text-[11px] ${arrivalFinish === finish ? 'border-gold-ink text-ink' : 'border-transparent text-ink/65 hover:text-ink'}`}
                 >
                   {label}
                 </button>
@@ -368,8 +368,8 @@ export default function Home() {
             <p className="mt-6 max-w-lg text-sm leading-7 text-ink/65 sm:mt-8 sm:text-base sm:leading-8">We started AMAPELS because finding a piece you love shouldn’t mean wondering how long it will last. We try, wear and choose every piece with real life in mind — then pack it with care here in Abuja.</p>
             <Link href="/story" className="group mt-7 inline-flex min-h-11 items-center gap-3 border-b border-gold-ink pb-1 text-[10px] font-medium uppercase tracking-[0.2em] sm:mt-9">Meet AMAPELS <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" /></Link>
             <div className="mt-11 grid grid-cols-2 gap-6 border-t border-ink/10 pt-6 sm:mt-14 sm:pt-7">
-              <div><p className="font-serif text-2xl font-light">Abuja</p><p className="mt-1 text-[9px] uppercase tracking-[0.18em] text-ink/55">Chosen & packed</p></div>
-              <div><p className="font-serif text-2xl font-light">Nigeria</p><p className="mt-1 text-[9px] uppercase tracking-[0.18em] text-ink/55">Nationwide delivery</p></div>
+              <div><p className="font-serif text-2xl font-light">Abuja</p><p className="mt-1 text-[9px] uppercase tracking-[0.18em] text-ink/65">Chosen & packed</p></div>
+              <div><p className="font-serif text-2xl font-light">Nigeria</p><p className="mt-1 text-[9px] uppercase tracking-[0.18em] text-ink/65">Nationwide delivery</p></div>
             </div>
           </motion.div>
         </div>
@@ -403,7 +403,7 @@ export default function Home() {
                 className="border-b border-r border-ink/10 last:border-r-0"
               >
                 <Link href={item.href} className="group flex min-h-16 items-center justify-between px-3 py-4 text-xs transition-colors hover:bg-paper sm:min-h-20 sm:px-4 lg:px-5">
-                  <span>{item.title}</span><ArrowUpRight size={14} className="text-ink/45 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-gold-ink" />
+                  <span>{item.title}</span><ArrowUpRight size={14} className="text-ink/60 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-gold-ink" />
                 </Link>
               </motion.div>
             ))}
@@ -442,7 +442,7 @@ export default function Home() {
               {journalPosts.slice(0, 3).map((article: any, index: number) => (
                 <motion.div key={article._id} initial={{ opacity: 0, y: prefersReducedMotion ? 0 : 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-30px' }} transition={{ duration: prefersReducedMotion ? 0.15 : 0.6, delay: prefersReducedMotion ? 0 : index * 0.08, ease }} className="py-6 md:px-6 md:py-1 md:first:pl-0 md:last:pr-0">
                   <Link href={`/journal/${article.slug}`} className="group block">
-                    <p className="text-[9px] uppercase tracking-[0.2em] text-ink/50">{String(index + 1).padStart(2, '0')} {article.publishedAt ? `· ${new Date(article.publishedAt).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' })}` : ''}</p>
+                    <p className="text-[9px] uppercase tracking-[0.2em] text-ink/65">{String(index + 1).padStart(2, '0')} {article.publishedAt ? `· ${new Date(article.publishedAt).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' })}` : ''}</p>
                     <h3 className="mt-4 font-serif text-xl font-light leading-snug transition-colors group-hover:text-gold-ink sm:text-2xl">{article.title}</h3>
                     {article.excerpt && <p className="mt-3 line-clamp-2 text-sm leading-6 text-ink/60">{article.excerpt}</p>}
                     <span className="mt-5 inline-flex items-center gap-2 text-[9px] font-medium uppercase tracking-[0.18em] text-ink/70">Read the story <ArrowRight size={13} className="transition-transform group-hover:translate-x-1" /></span>
