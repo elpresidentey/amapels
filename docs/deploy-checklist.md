@@ -22,10 +22,13 @@
 
 ### 🔧 Pre-Deploy Steps
 
-1. **Database migration**
+1. **Database migrations**
    - Apply `supabase/migrations/20261226090000_delivery_zones_gifting.sql` in the
      Supabase SQL Editor (adds delivery zones, gifting/delivery columns on orders,
      `payment_events`). Checkout and Admin → Delivery need it.
+   - Apply `supabase/migrations/20261227000000_replace_mongo.sql` (adds
+     `blog_posts` and `customer_login_challenges` for the Supabase-backed
+     journal and customer sign-in flow).
 
 2. **Build Test**
    ```bash
@@ -38,6 +41,9 @@
    - `BACHS_WEBHOOK_SECRET` (Developer Portal -> Webhooks)
    - `NEXT_PUBLIC_SITE_URL` (public HTTPS URL, used for checkout return links)
    - `CRON_SECRET` (for the daily `/api/cron/sweep-orders` Vercel Cron in `vercel.json`)
+   - `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `SECRET_KEY` (admin login + session)
+   - `JWT_SECRET` (customer session signing)
+   - `RESEND_API_KEY` + verified `EMAIL_FROM` (or `GMAIL_USER` + `GMAIL_APP_PASSWORD`); `ORDER_ALERT_EMAIL` is optional and defaults to `ADMIN_EMAIL`
 
 4. **Vercel Configuration**
    - Domain settings
