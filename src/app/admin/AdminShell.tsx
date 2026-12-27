@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import { verifyAdminSession, logoutAdmin } from '@/lib/auth'
-import { Home, Package, ShoppingCart, BarChart3, FileText, Mail, LogOut, Menu, X } from 'lucide-react'
+import { Home, Package, ShoppingCart, Truck, BarChart3, FileText, Mail, LogOut, Menu, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import OrderNotifications from '@/components/admin/OrderNotifications'
 import Logo from '@/components/Logo'
@@ -29,6 +29,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: 'Dashboard', href: '/admin', icon: Home },
     { name: 'Products', href: '/admin/products', icon: Package },
     { name: 'Orders', href: '/admin/orders', icon: ShoppingCart },
+    { name: 'Delivery', href: '/admin/delivery', icon: Truck },
     { name: 'Sales', href: '/admin/sales', icon: BarChart3 },
     { name: 'Blog', href: '/admin/blog', icon: FileText },
     { name: 'Newsletter', href: '/admin/subscribers', icon: Mail }
@@ -118,7 +119,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div data-theme="light" className="min-h-screen bg-white">
-      <nav className="fixed top-0 left-0 right-0 z-50 bg-black border-b border-ivory/10">
+      <nav className="fixed top-0 left-0 right-0 z-50 bg-black border-b border-ivory/10 print:hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16 sm:h-20">
             <Link href="/admin" className="flex items-center gap-3">
@@ -131,7 +132,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <div className="hidden lg:flex items-center space-x-1">
               {navItems.map((item) => {
                 const Icon = item.icon
-                const isActive = pathname === item.href
+                const isActive =
+                  item.href === '/admin'
+                    ? pathname === '/admin'
+                    : pathname === item.href || pathname.startsWith(`${item.href}/`)
                 return (
                   <Link
                     key={item.href}
@@ -180,7 +184,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <div className="px-4 py-4 space-y-2">
                 {navItems.map((item) => {
                   const Icon = item.icon
-                  const isActive = pathname === item.href
+                  const isActive =
+                    item.href === '/admin'
+                      ? pathname === '/admin'
+                      : pathname === item.href || pathname.startsWith(`${item.href}/`)
                   return (
                     <Link
                       key={item.href}
@@ -223,7 +230,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </AnimatePresence>
       </nav>
 
-      <main className="pt-16 sm:pt-20">
+      <main className="pt-16 sm:pt-20 print:pt-0">
         {children}
       </main>
     </div>

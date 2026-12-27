@@ -48,7 +48,7 @@ function OrderCard({ order, index }: { order: OrderSummary; index: number }) {
       case 'paid': case 'delivered': return 'text-success bg-success-soft border-success-line'
       case 'pending': return 'text-warning bg-warning-soft border-warning-line'
       case 'cancelled': return 'text-danger bg-danger-soft border-danger-line'
-      case 'shipped': return 'text-info bg-info-soft border-info-line'
+      case 'shipped': case 'packed': case 'processing': return 'text-info bg-info-soft border-info-line'
       default: return 'text-ink/65 bg-ink/[0.04] border-ink/10'
     }
   }

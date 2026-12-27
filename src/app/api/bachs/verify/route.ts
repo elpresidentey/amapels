@@ -11,17 +11,64 @@ import {
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+/**
+ * POST /api/bachs/verify
+ *
+ * Body: { checkoutId } or { reference } (the AMP-... reference we generated).
+ *
+ * The server asks Bachs for the session, checks it is paid in full and that
+ * amount, currency and reference all match the stored order before marking it
+ * paid. Called by the checkout complete page (and safe to retry).
+ */
 export async function POST(request: NextRequest) {
-  let body: { checkoutId?: unknown }
+  let body: { checkoutId?: unknown; reference?: unknown }
   try {
     body = await request.json()
   } catch {
     return NextResponse.json({ error: 'Invalid JSON in request body' }, { status: 400 })
   }
 
-  const checkoutId = typeof body.checkoutId === 'string' ? body.checkoutId.trim() : ''
-  if (!checkoutId) {
-    return NextResponse.json({ error: 'checkoutId is required' }, { status: 400 })
+  let checkoutId = typeof body.checkoutId === 'string' ? body.checkoutId.trim() : ''
+  const reference = typeof body.reference === 'string' ? body.reference.trim() : ''
+
+  if (!checkoutId && !reference) {
+    return NextResponse.json(
+      { error: 'checkoutId or reference is required' },
+      { status: 400 }
+    )
+  }
+
+  // When the page only has our reference, resolve the Bachs checkout id from
+  // the stored order metadata.
+  if (!checkoutId && reference) {
+    let storedOrder = null
+    try {
+      storedOrder = await findOrderForBachsPayment({ reference })
+    } catch (error) {
+      console.error('Could not look up order by reference:', error)
+    }
+    if (!storedOrder) {
+      return NextResponse.json(
+        { error: 'We could not find an order for that payment reference.' },
+        { status: 404 }
+      )
+    }
+    const storedCheckoutId =
+      typeof storedOrder.metadata?.bachs_checkout_id === 'string'
+        ? storedOrder.metadata.bachs_checkout_id.trim()
+        : ''
+    if (!storedCheckoutId) {
+      return NextResponse.json(
+        {
+          success: false,
+          pending: true,
+          code: 'CHECKOUT_NOT_READY',
+          message: 'Payment is still being confirmed',
+        },
+        { status: 409 }
+      )
+    }
+    checkoutId = storedCheckoutId
   }
 
   let session
@@ -71,12 +118,13 @@ export async function POST(request: NextRequest) {
 
   const amount = session.amount || session.charge?.amount || ''
   const currency = session.currency || session.charge?.currency || ''
+  const chargeId = session.charge?.payment_id || session.charge?.id || null
 
   try {
     assertPaymentMatchesOrder(order, {
       checkoutId,
       reference: session.reference,
-      chargeId: session.charge?.payment_id || session.charge?.id,
+      chargeId,
       amount,
       currency,
     })
@@ -87,6 +135,7 @@ export async function POST(request: NextRequest) {
         orderTotal: order.total,
         paidAmount: amount,
         currency,
+        reference: session.reference,
       })
       return NextResponse.json(
         { error: 'The payment amount does not match this order. Please contact support.' },
@@ -100,7 +149,7 @@ export async function POST(request: NextRequest) {
     const { order: paidOrder } = await fulfilOrder(order, {
       checkoutId,
       reference: session.reference,
-      chargeId: session.charge?.payment_id || session.charge?.id,
+      chargeId,
       amount,
       currency,
     })

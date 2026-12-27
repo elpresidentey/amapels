@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { AlertCircle, CheckCircle, Clock, Mail, MapPin, Package, Search, Truck } from 'lucide-react'
 
-const statuses = ['processing', 'shipped', 'in_transit', 'out_for_delivery', 'delivered'] as const
+const statuses = ['pending', 'packed', 'shipped', 'delivered', 'cancelled'] as const
 type Status = typeof statuses[number]
 type TrackingInfo = {
   orderId: string
@@ -12,7 +12,14 @@ type TrackingInfo = {
   currentLocation: string
   trackingNumber: string | null
   courierName: string
-  timeline: { date: string; time: string; status: string; location: string; completed: boolean }[]
+  timeline: {
+    date: string
+    time: string
+    status: string
+    location: string
+    completed: boolean
+    statusCode?: string | null
+  }[]
 }
 
 export default function TrackOrderPage() {
@@ -53,7 +60,24 @@ export default function TrackOrderPage() {
   }
 
   const statusText = (status: string) => status.replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-  const statusIcon = (status: string) => status === 'delivered' ? <CheckCircle size={22} /> : status === 'processing' ? <Clock size={22} /> : status === 'out_for_delivery' ? <MapPin size={22} /> : <Truck size={22} />
+  const statusIcon = (status: string) =>
+    status === 'delivered' ? (
+      <CheckCircle size={22} />
+    ) : status === 'pending' ? (
+      <Clock size={22} />
+    ) : status === 'packed' ? (
+      <Package size={22} />
+    ) : status === 'cancelled' ? (
+      <AlertCircle size={22} />
+    ) : (
+      <Truck size={22} />
+    )
+  const formatEstimate = (value: string | null) => {
+    if (!value) return 'To be determined'
+    const parsed = new Date(value)
+    if (Number.isNaN(parsed.getTime())) return value
+    return parsed.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
+  }
 
   return (
     <div className="min-h-screen bg-paper">
@@ -92,7 +116,7 @@ export default function TrackOrderPage() {
               </div>
               <div className="sm:text-right space-y-3">
                 <div><p className="text-ink/65 text-sm">Current Location</p><p className="font-medium text-ink">{trackingData.currentLocation}</p></div>
-                <div><p className="text-ink/65 text-sm">Estimated Delivery</p><p className="font-medium text-ink">{trackingData.estimatedDelivery ? new Date(trackingData.estimatedDelivery).toLocaleDateString() : 'To be determined'}</p></div>
+                <div><p className="text-ink/65 text-sm">Estimated Delivery</p><p className="font-medium text-ink">{formatEstimate(trackingData.estimatedDelivery)}</p></div>
               </div>
             </div>
             <div className="mt-6 pt-5 border-t border-ink/15 flex items-center gap-3 text-sm text-ink/70"><Package size={18} />Delivery partner: <span className="font-medium text-ink">{trackingData.courierName}</span></div>

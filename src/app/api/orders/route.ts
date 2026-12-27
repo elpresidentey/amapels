@@ -3,6 +3,7 @@ import { createOrder, getOrders } from '@/lib/supabase'
 import { requireAdmin } from '@/lib/admin-guard'
 import { subscribeToNewsletter } from '@/lib/newsletter'
 import { sendOrderConfirmation } from '@/lib/email'
+import { serializeAdminOrder } from '@/lib/orderPayments'
 
 // Validation schemas
 const validateEmail = (email: string): boolean => {
@@ -99,6 +100,11 @@ const validateOrderData = (data: any) => {
 }
 
 export async function POST(request: NextRequest) {
+  // Orders are only created by the server-side payment flow or by an admin.
+  // The public checkout page must never be able to create an order directly.
+  const authError = requireAdmin(request)
+  if (authError) return authError
+
   try {
     // Parse and validate request body
     let orderData
@@ -301,45 +307,29 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const status = searchParams.get('status')
-    const limit = Math.min(parseInt(searchParams.get('limit') || '50'), 100)
+    const paymentStatus = searchParams.get('paymentStatus')
+    const limit = Math.max(1, Math.min(parseInt(searchParams.get('limit') || '50'), 100))
     const page = Math.max(parseInt(searchParams.get('page') || '1'), 1)
     const offset = (page - 1) * limit
-    
+
     const { orders, total } = await getOrders({
       status: status || undefined,
+      paymentStatus: paymentStatus || undefined,
       limit,
-      offset
+      offset,
     })
-    
-    // Transform snake_case to camelCase for frontend
-    const transformedOrders = orders.map(order => ({
-      _id: order.id,
-      customerName: order.customer_name,
-      customerEmail: order.customer_email,
-      customerPhone: order.customer_phone,
-      items: order.items,
-      shippingAddress: order.shipping_address,
-      paymentReference: order.payment_reference,
-      paymentStatus: order.payment_status,
-      status: order.status,
-      subtotal: order.subtotal,
-      shippingCost: order.shipping_cost,
-      tax: order.tax,
-      total: order.total,
-      createdAt: order.created_at,
-      updatedAt: order.updated_at
-    }))
-    
+
+    const transformedOrders = orders.map((order) => serializeAdminOrder(order))
+
     return NextResponse.json({
       orders: transformedOrders,
       pagination: {
         page,
         limit,
         total,
-        pages: Math.ceil(total / limit)
-      }
+        pages: Math.ceil(total / limit),
+      },
     })
-    
   } catch (error) {
     console.error('Orders fetch error:', error)
     return NextResponse.json(

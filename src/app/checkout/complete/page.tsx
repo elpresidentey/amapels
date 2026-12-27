@@ -10,8 +10,10 @@ import { useCheckoutStore } from '@/store/checkoutStore'
 import { formatNaira } from '@/lib/pricing'
 
 interface VerifiedOrder {
+  id?: string
   orderNumber: string
   trackingNumber: string | null
+  estimatedDelivery?: string | null
   paymentReference: string | null
   customerName: string
   customerEmail: string
@@ -19,13 +21,25 @@ interface VerifiedOrder {
   items: Array<{ name: string; quantity: number; price: number }>
   shippingAddress: {
     street: string
-    city: string
+    city?: string
+    area?: string
+    landmark?: string
     state: string
     postalCode?: string
     country: string
   }
+  recipientName?: string | null
+  recipientPhone?: string | null
+  giftNote?: string | null
+  deliveryZoneName?: string | null
+  deliveryOption?: string | null
+  deliveryOptionLabel?: string | null
+  deliveryEtaLabel?: string | null
+  deliveryArea?: string | null
+  deliveryLandmark?: string | null
   subtotal: number
   shippingCost: number
+  discountTotal?: number
   tax: number
   total: number
 }
@@ -33,6 +47,8 @@ interface VerifiedOrder {
 function CompleteContent() {
   const searchParams = useSearchParams()
   const checkoutId = searchParams.get('checkout_id') || ''
+  const reference = searchParams.get('reference') || searchParams.get('payment_ref') || ''
+  const newsletter = searchParams.get('newsletter') === '1' ? '1' : '0'
   const clearCart = useCartStore((state) => state.clearCart)
   const resetCheckout = useCheckoutStore((state) => state.resetCheckout)
 
@@ -44,62 +60,33 @@ function CompleteContent() {
     if (startedRef.current) return
     startedRef.current = true
 
-    if (!checkoutId) {
+    if (!checkoutId && !reference) {
       setStatus('error')
-      setMessage('This page is missing its payment reference. If you were charged, please contact support with your order email.')
+      setMessage(
+        'This page is missing its payment reference. If you were charged, please contact support with your order email.'
+      )
       return
     }
 
     let cancelled = false
 
-    const verify = async () => {
-      for (let attempt = 0; attempt < 14; attempt++) {
-        try {
-          const response = await fetch('/api/bachs/verify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ checkoutId }),
-          })
-
-          const result = await response.json().catch(() => ({} as any))
-
-          if (response.ok && result?.success && result?.order) {
-            if (cancelled) return
-            const order = result.order as VerifiedOrder
-            redirectToConfirmation(order)
-            return
-          }
-
-          if (response.status !== 409) {
-            if (cancelled) return
-            setStatus('error')
-            setMessage(result?.error || 'We could not confirm this payment. If you were charged, please contact support.')
-            return
-          }
-        } catch (error) {
-          console.error('Payment confirmation attempt failed:', error)
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, 1500))
-      }
-
-      if (!cancelled) {
-        setStatus('error')
-        setMessage('Your payment is still being confirmed. Check your email for the order confirmation, or contact support with your payment reference.')
-      }
-    }
-
     const redirectToConfirmation = (order: VerifiedOrder) => {
       const orderNumber = order.orderNumber
       const trackingNumber =
         order.trackingNumber ||
-        `TRK-${String(orderNumber).replace(/[^a-zA-Z0-9]/g, '').toUpperCase()}-${Date.now().toString().slice(-6)}`
+        `TRK-${String(orderNumber)
+          .replace(/[^a-zA-Z0-9]/g, '')
+          .toUpperCase()}-${Date.now().toString().slice(-6)}`
 
       try {
         sessionStorage.setItem(
           'lastOrder',
           JSON.stringify({
+            orderNumber,
+            trackingNumber,
+            paymentReference: order.paymentReference || '',
             customerName: order.customerName,
+            customerEmail: order.customerEmail,
             customerPhone: order.customerPhone,
             items: order.items.map((item) => ({
               name: item.name,
@@ -107,20 +94,33 @@ function CompleteContent() {
               price: item.price,
             })),
             shippingAddress: order.shippingAddress,
+            recipientName: order.recipientName || null,
+            recipientPhone: order.recipientPhone || null,
+            giftNote: order.giftNote || null,
+            deliveryZoneName: order.deliveryZoneName || null,
+            deliveryOption: order.deliveryOption || null,
+            deliveryOptionLabel: order.deliveryOptionLabel || null,
+            deliveryEtaLabel: order.deliveryEtaLabel || null,
+            deliveryArea: order.deliveryArea || order.shippingAddress?.area || order.shippingAddress?.city || null,
+            deliveryLandmark: order.deliveryLandmark || order.shippingAddress?.landmark || null,
             subtotal: order.subtotal,
             shippingCost: order.shippingCost,
+            discountTotal: Number(order.discountTotal) || 0,
             tax: order.tax,
+            total: order.total,
           })
         )
-      } catch {}
+      } catch {
+        // Confirmation page still renders the core details from URL params.
+      }
 
       const params = new URLSearchParams({
         ref: orderNumber,
         tracking: trackingNumber,
-        payment_ref: order.paymentReference || '',
+        payment_ref: order.paymentReference || reference || '',
         amount: formatNaira(order.total),
         email: order.customerEmail,
-        newsletter: '0',
+        newsletter,
       })
 
       clearCart()
@@ -128,49 +128,109 @@ function CompleteContent() {
       window.location.replace(`/order-confirmation?${params.toString()}`)
     }
 
+    const verify = async () => {
+      for (let attempt = 0; attempt < 14; attempt++) {
+        try {
+          const response = await fetch('/api/bachs/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(checkoutId ? { checkoutId } : { reference }),
+          })
+
+          const result = await response.json().catch(() => ({} as any))
+
+          if (response.ok && result?.success && result?.order) {
+            if (cancelled) return
+            redirectToConfirmation(result.order as VerifiedOrder)
+            return
+          }
+
+          if (response.status === 409) {
+            // Payment is still settling or the webhook has not landed yet.
+            setMessage('Payment is still being confirmed. This usually takes a few seconds…')
+          } else if (response.status === 404) {
+            if (cancelled) return
+            setStatus('error')
+            setMessage(
+              result?.error ||
+                'We could not find an order for this payment reference. If you were charged, please contact support.'
+            )
+            return
+          } else if (response.status === 422) {
+            if (cancelled) return
+            setStatus('error')
+            setMessage(
+              result?.error ||
+                'The payment amount does not match this order. Please contact support before retrying.'
+            )
+            return
+          } else if (response.status < 500) {
+            if (cancelled) return
+            setStatus('error')
+            setMessage(
+              result?.error || 'We could not confirm this payment. If you were charged, please contact support.'
+            )
+            return
+          }
+        } catch (error) {
+          console.error('Payment confirmation attempt failed:', error)
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 1500 + attempt * 250))
+      }
+
+      if (!cancelled) {
+        setStatus('error')
+        setMessage(
+          `Your payment is still being confirmed. Check your email for the order confirmation, or contact support with your payment reference${
+            reference ? `: ${reference}` : '.'
+          }`
+        )
+      }
+    }
+
     verify()
 
     return () => {
       cancelled = true
     }
-  }, [checkoutId, clearCart, resetCheckout])
+  }, [checkoutId, reference, newsletter, clearCart, resetCheckout])
 
   return (
-    <div className="min-h-[70vh] bg-paper pt-28 pb-16 flex items-center justify-center px-4">
+    <div className="flex min-h-[70vh] items-center justify-center bg-paper px-4 pt-28 pb-16">
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md bg-chrome rounded-3xl border border-gold/30 p-8 text-center"
+        className="w-full max-w-md rounded-3xl border border-gold/30 bg-chrome p-8 text-center"
       >
         {status === 'checking' ? (
           <>
-            <div className="w-14 h-14 mx-auto mb-5 rounded-full bg-gold/10 flex items-center justify-center">
+            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-gold/10">
               <Lock size={22} className="text-gold-ink" />
             </div>
-            <h1 className="font-serif text-2xl text-ink mb-3">Confirming payment</h1>
-            <div className="w-6 h-6 border-2 border-ink border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-            <p className="text-ink/70 text-sm">{message}</p>
+            <h1 className="mb-3 font-serif text-2xl text-ink">Confirming payment</h1>
+            <div className="mx-auto mb-4 h-6 w-6 animate-spin rounded-full border-2 border-ink border-t-transparent" />
+            <p className="text-sm text-ink/70">{message}</p>
           </>
         ) : (
           <>
-            <div className="w-14 h-14 mx-auto mb-5 rounded-full bg-danger/10 flex items-center justify-center">
+            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-danger/10">
               <AlertCircle size={22} className="text-danger" />
             </div>
-            <h1 className="font-serif text-2xl text-ink mb-3">Payment not confirmed</h1>
-            <p className="text-ink/70 text-sm mb-6">{message}</p>
-            <div className="flex flex-col sm:flex-row gap-3">
+            <h1 className="mb-3 font-serif text-2xl text-ink">Payment not confirmed</h1>
+            <p className="mb-6 text-sm text-ink/70">{message}</p>
+            <div className="flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/contact"
-                className="flex-1 inline-flex items-center justify-center gap-2 border border-ink text-ink py-3 px-4 text-xs font-medium uppercase tracking-wider rounded-xl hover:bg-gold hover:text-black-dark transition-colors"
+                className="flex-1 rounded-xl border border-ink px-4 py-3 text-center text-xs font-medium uppercase tracking-wider text-ink transition-colors hover:bg-gold hover:text-black-dark"
               >
                 Contact support
               </Link>
               <Link
-                href="/shop"
-                className="flex-1 inline-flex items-center justify-center gap-2 bg-ink text-on-ink py-3 px-4 text-xs font-medium uppercase tracking-wider rounded-xl hover:bg-gold hover:text-black-dark transition-colors"
+                href="/checkout"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-ink px-4 py-3 text-xs font-medium uppercase tracking-wider text-on-ink transition-colors hover:bg-gold hover:text-black-dark"
               >
-                Keep shopping
-                <ArrowRight size={14} />
+                Back to checkout <ArrowRight size={14} />
               </Link>
             </div>
           </>
@@ -191,8 +251,8 @@ export default function CheckoutCompletePage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-[70vh] bg-paper pt-28 pb-16 flex items-center justify-center">
-          <div className="w-8 h-8 border-2 border-ink border-t-transparent rounded-full animate-spin" />
+        <div className="flex min-h-[70vh] items-center justify-center bg-paper pt-28 pb-16">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-ink border-t-transparent" />
         </div>
       }
     >

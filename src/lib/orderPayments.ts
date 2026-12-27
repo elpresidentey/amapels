@@ -6,6 +6,7 @@ import { getOrder, getOrderByCheckoutId, getOrderByReference, markOrderPaid, Ord
 import { sendOrderConfirmation } from './email'
 import { subscribeToNewsletter } from './newsletter'
 import { amountsMatch, CURRENCY } from './pricing'
+import { deliveryOptionLabel, orderEtaLabel } from './delivery'
 
 export class PaymentMismatchError extends Error {
   constructor(message: string) {
@@ -68,6 +69,13 @@ export function assertPaymentMatchesOrder(order: Order, payment: BachsPayment) {
       `Paid amount ${payment.amount} does not match order total ${order.total}`
     )
   }
+  const orderReference = (order.payment_reference || '').trim()
+  const paymentReference = (payment.reference || '').trim()
+  if (orderReference && paymentReference && orderReference !== paymentReference) {
+    throw new PaymentMismatchError(
+      `Payment reference ${paymentReference} does not match order reference ${orderReference}`
+    )
+  }
 }
 
 /**
@@ -114,16 +122,25 @@ export async function fulfilOrder(order: Order, payment: BachsPayment) {
       })),
       subtotal: updated.subtotal,
       shippingCost: updated.shipping_cost,
+      discount: Number(updated.discount_total) || 0,
       tax: updated.tax,
       total: updated.total,
       paymentReference: updated.payment_reference,
       estimatedDelivery: updated.estimated_delivery,
+      deliveryOptionLabel: deliveryOptionLabel(updated.delivery_option),
+      deliveryZoneName: updated.delivery_zone_name || null,
+      deliveryEtaLabel: orderEtaLabel(updated.delivery_eta_min_days, updated.delivery_eta_max_days),
+      recipientName: updated.recipient_name || null,
+      recipientPhone: updated.recipient_phone || null,
+      giftNote: updated.gift_note || null,
       shippingAddress: {
         street: updated.shipping_address?.street || '',
         city: updated.shipping_address?.city || '',
         state: updated.shipping_address?.state || '',
         country: updated.shipping_address?.country || '',
         postalCode: updated.shipping_address?.postalCode || '',
+        area: updated.shipping_address?.area || updated.delivery_area || '',
+        landmark: updated.shipping_address?.landmark || updated.delivery_landmark || '',
       },
     })
   } catch (error) {
@@ -148,23 +165,80 @@ export async function fulfilOrder(order: Order, payment: BachsPayment) {
   return { order: updated, firstTime: true }
 }
 
+/** Fulfilment statuses shown to customers and admins (legacy processing -> packed). */
+export const FULFILMENT_STATUSES = ['pending', 'packed', 'shipped', 'delivered', 'cancelled'] as const
+export type FulfilmentStatus = (typeof FULFILMENT_STATUSES)[number]
+
+export const FULFILMENT_STATUS_LABELS: Record<FulfilmentStatus, string> = {
+  pending: 'Pending',
+  packed: 'Packed',
+  shipped: 'Shipped',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+}
+
+export function normalizeFulfilmentStatus(status: unknown): FulfilmentStatus | null {
+  const value = typeof status === 'string' ? status.trim().toLowerCase() : ''
+  if (value === 'processing') return 'packed'
+  return (FULFILMENT_STATUSES as readonly string[]).includes(value)
+    ? (value as FulfilmentStatus)
+    : null
+}
+
 export function serializeOrder(order: Order) {
   return {
     id: order.id,
     orderNumber: order.order_number,
     trackingNumber: order.tracking_number,
+    estimatedDelivery: order.estimated_delivery,
     paymentReference: order.payment_reference,
     paymentStatus: order.payment_status,
-    status: order.status,
+    status: normalizeFulfilmentStatus(order.status) || order.status,
     customerName: order.customer_name,
     customerEmail: order.customer_email,
     customerPhone: order.customer_phone,
     items: order.items,
     shippingAddress: order.shipping_address,
+    recipientName: order.recipient_name || null,
+    recipientPhone: order.recipient_phone || null,
+    giftNote: order.gift_note || null,
+    deliveryZoneId: order.delivery_zone_id || null,
+    deliveryZoneName: order.delivery_zone_name || null,
+    deliveryOption: order.delivery_option || null,
+    deliveryOptionLabel: deliveryOptionLabel(order.delivery_option),
+    deliveryEtaMinDays: order.delivery_eta_min_days ?? null,
+    deliveryEtaMaxDays: order.delivery_eta_max_days ?? null,
+    deliveryEtaLabel: orderEtaLabel(order.delivery_eta_min_days, order.delivery_eta_max_days),
+    deliveryArea: order.delivery_area || order.shipping_address?.area || null,
+    deliveryLandmark: order.delivery_landmark || order.shipping_address?.landmark || null,
     subtotal: order.subtotal,
     shippingCost: order.shipping_cost,
+    discountTotal: Number(order.discount_total) || 0,
     tax: order.tax,
     total: order.total,
     createdAt: order.created_at,
+    updatedAt: order.updated_at,
+  }
+}
+
+export interface OrderTimelineEntry {
+  status: string
+  at: string
+  note?: string | null
+}
+
+/** Admin order shape: serialized order + `_id` + fulfilment timeline. */
+export function serializeAdminOrder(order: Order) {
+  const metadata = (
+    order.metadata && typeof order.metadata === 'object' ? order.metadata : {}
+  ) as Record<string, any>
+  const timeline: OrderTimelineEntry[] = Array.isArray(metadata.timeline)
+    ? metadata.timeline.filter((entry: any) => entry && typeof entry === 'object')
+    : []
+
+  return {
+    ...serializeOrder(order),
+    _id: order.id,
+    timeline,
   }
 }

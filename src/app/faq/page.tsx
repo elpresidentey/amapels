@@ -55,14 +55,14 @@ export default function FAQPage() {
       question: 'How long does shipping take?',
       answer: (
         <div>
-          <p className="mb-2">Shipping times depend on your location and chosen method:</p>
+          <p className="mb-2">Shipping times and fees depend on your delivery state and the speed you choose:</p>
           <ul className="list-disc list-inside space-y-1">
-            <li><strong>Abuja:</strong> Same day or next day delivery available</li>
-            <li><strong>Abuja:</strong> 1-2 business days</li>
-            <li><strong>Other major cities:</strong> 2-4 business days</li>
-            <li><strong>Rural areas:</strong> 3-7 business days</li>
+            <li><strong>Abuja (FCT):</strong> Standard 1–2 days, Express same day – 1 day</li>
+            <li><strong>Nearby states:</strong> Standard 2–4 days, Express 1–2 days</li>
+            <li><strong>Rest of Nigeria:</strong> Standard 3–6 days, Express 2–3 days</li>
+            <li><strong>Remote areas:</strong> Standard 5–8 days, Express 3–5 days</li>
           </ul>
-          <p className="mt-2">Standard delivery is a flat rate of ₦2,500.</p>
+          <p className="mt-2">Delivery is priced by zone and shown before you pay. Enter your state at checkout to see the exact fee and timeline for your order.</p>
         </div>
       )
     },

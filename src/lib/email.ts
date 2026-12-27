@@ -29,16 +29,25 @@ export interface OrderConfirmationData {
   items: OrderEmailItem[]
   subtotal?: number
   shippingCost?: number
+  discount?: number
   tax?: number
   total: number
   paymentReference?: string | null
   estimatedDelivery?: string | null
+  deliveryOptionLabel?: string | null
+  deliveryZoneName?: string | null
+  deliveryEtaLabel?: string | null
+  recipientName?: string | null
+  recipientPhone?: string | null
+  giftNote?: string | null
   shippingAddress: {
     street: string
     city: string
     state: string
     country: string
     postalCode?: string
+    area?: string
+    landmark?: string
   }
 }
 
@@ -130,18 +139,50 @@ function buildOrderHtml(data: OrderConfirmationData): string {
   const hasBreakdown =
     typeof data.subtotal === 'number' ||
     typeof data.shippingCost === 'number' ||
-    typeof data.tax === 'number'
+    typeof data.tax === 'number' ||
+    typeof data.discount === 'number'
+
+  const deliveryLabel = data.deliveryOptionLabel
+    ? `Delivery — ${escapeHtml(data.deliveryOptionLabel)}`
+    : 'Delivery'
 
   const breakdownHtml = hasBreakdown
     ? `
             ${typeof data.subtotal === 'number' ? `<tr><td style="padding:2px 0;font-size:13px;color:#6a6560;">Subtotal</td><td style="padding:2px 0;font-size:13px;color:#3a3530;text-align:right;">${money(data.subtotal)}</td></tr>` : ''}
-            ${typeof data.shippingCost === 'number' ? `<tr><td style="padding:2px 0;font-size:13px;color:#6a6560;">Delivery</td><td style="padding:2px 0;font-size:13px;color:#3a3530;text-align:right;">${money(data.shippingCost)}</td></tr>` : ''}
-            ${typeof data.tax === 'number' && data.tax > 0 ? `<tr><td style="padding:2px 0;font-size:13px;color:#6a6560;">Tax</td><td style="padding:2px 0;font-size:13px;color:#3a3530;text-align:right;">${money(data.tax)}</td></tr>` : ''}`
+            ${typeof data.discount === 'number' && data.discount > 0 ? `<tr><td style="padding:2px 0;font-size:13px;color:#6a6560;">Discount</td><td style="padding:2px 0;font-size:13px;color:#3a3530;text-align:right;">−${money(data.discount)}</td></tr>` : ''}
+            ${typeof data.shippingCost === 'number' ? `<tr><td style="padding:2px 0;font-size:13px;color:#6a6560;">${deliveryLabel}</td><td style="padding:2px 0;font-size:13px;color:#3a3530;text-align:right;">${money(data.shippingCost)}</td></tr>` : ''}
+            ${typeof data.tax === 'number' && data.tax > 0 ? `<tr><td style="padding:2px 0;font-size:13px;color:#6a6560;">VAT (7.5%)</td><td style="padding:2px 0;font-size:13px;color:#3a3530;text-align:right;">${money(data.tax)}</td></tr>` : ''}`
     : ''
 
-  const estimateHtml = data.estimatedDelivery
-    ? `<p style="margin:16px 0 0;font-size:13px;color:#6a6560;">Estimated delivery: ${escapeHtml(data.estimatedDelivery)}</p>`
+  const etaText = data.deliveryEtaLabel || data.estimatedDelivery || null
+  const estimateHtml = etaText
+    ? `<p style="margin:16px 0 0;font-size:13px;color:#6a6560;">Estimated delivery: ${escapeHtml(etaText)}${data.deliveryZoneName ? ` &middot; ${escapeHtml(data.deliveryZoneName)} zone` : ''}</p>`
     : `<p style="margin:16px 0 0;font-size:13px;color:#6a6560;">We&rsquo;ll email you again as soon as your parcel is on its way.</p>`
+
+  const addressArea = data.shippingAddress.area || data.shippingAddress.city
+  const addressLinesHtml = [
+    escapeHtml(data.shippingAddress.street),
+    escapeHtml(addressArea) +
+      (data.shippingAddress.postalCode
+        ? `, ${escapeHtml(data.shippingAddress.postalCode)}`
+        : '') +
+      `, ${escapeHtml(data.shippingAddress.state)}`,
+    ...(data.shippingAddress.landmark
+      ? [`Landmark: ${escapeHtml(data.shippingAddress.landmark)}`]
+      : []),
+    escapeHtml(data.shippingAddress.country),
+  ]
+
+  const giftHtml = data.recipientName
+    ? `
+          <div style="margin:24px 0 0;padding:20px;background:#faf8f5;border-left:3px solid #d4c5a0;">
+            <p style="margin:0 0 8px;font-size:10px;letter-spacing:2px;color:#9a8a72;text-transform:uppercase;">${data.giftNote ? 'Gift For' : 'Recipient'}</p>
+            <p style="margin:0;font-size:13px;color:#3a3530;line-height:1.6;">
+              ${escapeHtml(data.recipientName)}${data.recipientPhone ? `<br>${escapeHtml(data.recipientPhone)}` : ''}
+            </p>
+            ${data.giftNote ? `<p style="margin:12px 0 0;font-size:13px;color:#3a3530;line-height:1.6;font-style:italic;">&ldquo;${escapeHtml(data.giftNote).replace(/\n/g, '<br>')}&rdquo;</p>` : ''}
+          </div>`
+    : ''
 
   const trackingUrl = `${SITE_URL}/track-order?ref=${encodeURIComponent(data.orderNumber)}`
 
@@ -195,13 +236,12 @@ function buildOrderHtml(data: OrderConfirmationData): string {
           ${estimateHtml}
 
           <div style="margin:32px 0;padding:20px;background:#faf8f5;">
-            <p style="margin:0 0 8px;font-size:10px;letter-spacing:2px;color:#9a8a72;text-transform:uppercase;">Shipping To</p>
+            <p style="margin:0 0 8px;font-size:10px;letter-spacing:2px;color:#9a8a72;text-transform:uppercase;">${data.recipientName ? 'Gift Delivery To' : 'Shipping To'}</p>
             <p style="margin:0;font-size:13px;color:#3a3530;line-height:1.6;">
-              ${escapeHtml(data.shippingAddress.street)}<br>
-              ${escapeHtml(data.shippingAddress.city)}${data.shippingAddress.postalCode ? `, ${escapeHtml(data.shippingAddress.postalCode)}` : ''}, ${escapeHtml(data.shippingAddress.state)}<br>
-              ${escapeHtml(data.shippingAddress.country)}
+              ${addressLinesHtml.join('<br>')}
             </p>
           </div>
+          ${giftHtml}
 
           <p style="margin:0;font-size:13px;color:#6a6560;line-height:1.6;font-style:italic;">"Every piece of jewellery tells a story &mdash; ours begins with you."</p>
         </td></tr>
@@ -219,6 +259,9 @@ function buildOrderHtml(data: OrderConfirmationData): string {
 }
 
 function buildOrderText(data: OrderConfirmationData): string {
+  const addressArea = data.shippingAddress.area || data.shippingAddress.city
+  const etaText = data.deliveryEtaLabel || data.estimatedDelivery || null
+
   const lines = [
     `Dear ${data.customerName},`,
     '',
@@ -232,15 +275,31 @@ function buildOrderText(data: OrderConfirmationData): string {
       (item) => `  ${item.name} x${item.quantity} — ${money(item.price * item.quantity)}`
     ),
     '',
+    ...(typeof data.subtotal === 'number' ? [`Subtotal: ${money(data.subtotal)}`] : []),
+    ...(typeof data.discount === 'number' && data.discount > 0
+      ? [`Discount: −${money(data.discount)}`]
+      : []),
+    ...(typeof data.shippingCost === 'number'
+      ? [`Delivery${data.deliveryOptionLabel ? ` (${data.deliveryOptionLabel})` : ''}: ${money(data.shippingCost)}`]
+      : []),
+    ...(typeof data.tax === 'number' && data.tax > 0 ? [`VAT (7.5%): ${money(data.tax)}`] : []),
     `Total paid: ${money(data.total)}`,
     '',
-    'Shipping to:',
+    data.recipientName ? 'Gift delivery to:' : 'Shipping to:',
     `  ${data.shippingAddress.street}`,
-    `  ${data.shippingAddress.city}, ${data.shippingAddress.state}`,
+    `  ${addressArea}, ${data.shippingAddress.state}`,
+    ...(data.shippingAddress.landmark ? [`  Landmark: ${data.shippingAddress.landmark}`] : []),
     `  ${data.shippingAddress.country}`,
+    ...(data.recipientName
+      ? [
+          '',
+          `Recipient: ${data.recipientName}${data.recipientPhone ? ` (${data.recipientPhone})` : ''}`,
+          ...(data.giftNote ? [`Gift note: "${data.giftNote}"`] : []),
+        ]
+      : []),
     '',
-    data.estimatedDelivery
-      ? `Estimated delivery: ${data.estimatedDelivery}`
+    etaText
+      ? `Estimated delivery: ${etaText}${data.deliveryZoneName ? ` (${data.deliveryZoneName} zone)` : ''}`
       : 'We will email you again as soon as your parcel is on its way.',
     '',
     `Track your order: ${SITE_URL}/track-order?ref=${encodeURIComponent(data.orderNumber)}`,

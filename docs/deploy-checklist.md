@@ -22,21 +22,33 @@
 
 ### 🔧 Pre-Deploy Steps
 
-1. **Build Test**
+1. **Database migration**
+   - Apply `supabase/migrations/20261226090000_delivery_zones_gifting.sql` in the
+     Supabase SQL Editor (adds delivery zones, gifting/delivery columns on orders,
+     `payment_events`). Checkout and Admin → Delivery need it.
+
+2. **Build Test**
    ```bash
    npm run build
    ```
 
-2. **Environment Variables for Vercel**
-   - `MONGODB_URI` (production database)
+3. **Environment Variables for Vercel**
+   - `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`
    - `BACHS_API_KEY` (`sk_live_...` in production)
    - `BACHS_WEBHOOK_SECRET` (Developer Portal -> Webhooks)
    - `NEXT_PUBLIC_SITE_URL` (public HTTPS URL, used for checkout return links)
+   - `CRON_SECRET` (for the daily `/api/cron/sweep-orders` Vercel Cron in `vercel.json`)
 
-3. **Vercel Configuration**
+4. **Vercel Configuration**
    - Domain settings
    - Environment variables
    - Build settings
+   - Cron: `vercel.json` schedules `/api/cron/sweep-orders` daily (`0 2 * * *`)
+
+5. **Checkout tests**
+   - `node scripts/test-delivery-checkout.mjs`
+   - `node scripts/test-delivery-checkout.mjs --full` (sandbox orders + webhooks)
+   - See `docs/DELIVERY_CHECKOUT.md` for the full manual/automated matrix.
 
 ## Product Highlights
 
@@ -63,9 +75,10 @@
 1. **Browse Products**: /shop
 2. **Product Details**: /shop/[id]
 3. **Add to Cart**: Functional across all products  
-4. **Checkout Process**: Complete 3-step flow
-5. **Payment**: Bachs overlay checkout
-6. **Order Confirmation**: Success flow
+4. **Checkout Process**: Complete 4-step flow (contact → address → delivery option → review & pay) with gifting
+5. **Payment**: Bachs overlay checkout; server-priced totals and zoned delivery fees
+6. **Order Confirmation**: Success flow; admin packing slip (no prices)
+7. **Admin**: `/admin/delivery` zone fees, `/admin/orders` fulfilment
 
 ### Test Cards (Bachs sandbox)
 - **Success**: any card number not listed below (e.g. 4242 4242 4242 4242)

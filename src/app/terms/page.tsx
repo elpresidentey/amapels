@@ -59,7 +59,7 @@ export default function TermsPage() {
               <section className="mb-8">
                 <h2 className="font-serif text-2xl text-ink mb-4">5. Shipping and Returns</h2>
                 <p className="text-ink/80 leading-relaxed mb-4">
-                  We ship within Nigeria only. Standard delivery is a flat ₦2,500 and delivery times vary by location. We offer a 30-day return policy for unused items in original packaging. Custom or personalized items cannot be returned.
+                  We ship within Nigeria only. Delivery fees and estimated delivery times are calculated by delivery zone based on your state and chosen delivery option, and are shown before you pay. We offer a 30-day return policy for unused items in original packaging. Custom or personalized items cannot be returned.
                 </p>
               </section>
 

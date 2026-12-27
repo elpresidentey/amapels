@@ -6,6 +6,7 @@ import { X, Plus, Minus, ShoppingBag, Trash2 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useCartStore } from '@/store/newCartStore'
+import { calculateOrderTotals, formatNaira } from '@/lib/pricing'
 
 export default function NewCart() {
   const [mounted, setMounted] = useState(false)
@@ -19,9 +20,6 @@ export default function NewCart() {
     clearCart,
     getTotalItems,
     getSubtotal,
-    getShipping,
-    getTax,
-    getTotalPrice,
   } = useCartStore()
 
   useEffect(() => {
@@ -46,9 +44,9 @@ export default function NewCart() {
   }
 
   const subtotal = getSubtotal()
-  const shipping = getShipping()
-  const tax = getTax()
-  const total = getTotalPrice()
+  const totals = calculateOrderTotals({ subtotal })
+  const tax = totals.tax
+  const total = totals.total
   const itemCount = getTotalItems()
 
   return (
@@ -180,19 +178,19 @@ export default function NewCart() {
                 <div className="mb-5 space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-ink/65">Subtotal</span>
-                    <span className="text-ink">₦{subtotal.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-ink/65">Shipping</span>
-                    <span className="text-ink">₦{shipping.toLocaleString()}</span>
+                    <span className="text-ink tabular-nums">{formatNaira(subtotal)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-ink/65">VAT (7.5%)</span>
-                    <span className="text-ink">₦{tax.toLocaleString()}</span>
+                    <span className="text-ink tabular-nums">{formatNaira(tax)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-ink/65">Delivery</span>
+                    <span className="text-ink/70">Calculated at checkout</span>
                   </div>
                   <div className="flex justify-between border-t border-ink/[0.06] pt-3 font-medium">
-                    <span className="text-ink">Total</span>
-                    <span className="text-ink">₦{total.toLocaleString()}</span>
+                    <span className="text-ink">Total before delivery</span>
+                    <span className="text-ink tabular-nums">{formatNaira(total)}</span>
                   </div>
                 </div>
 

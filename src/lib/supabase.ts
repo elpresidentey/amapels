@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
+import type { DeliveryZone, DeliveryZoneInput } from './delivery'
+import { zoneInputToRow } from './delivery'
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
@@ -96,6 +98,19 @@ export interface Order {
   tracking_number: string | null
   estimated_delivery: string | null
   metadata: Record<string, any> | null
+  // Delivery + gifting (added in 20261226090000_delivery_zones_gifting.sql)
+  recipient_name?: string | null
+  recipient_phone?: string | null
+  gift_note?: string | null
+  delivery_zone_id?: string | null
+  delivery_zone_name?: string | null
+  delivery_option?: 'standard' | 'express' | string | null
+  delivery_eta_min_days?: number | null
+  delivery_eta_max_days?: number | null
+  delivery_area?: string | null
+  delivery_landmark?: string | null
+  discount_total?: number | null
+  checkout_token?: string | null
   created_at: string
   updated_at: string
 }
@@ -114,6 +129,9 @@ export interface ShippingAddress {
   state: string
   postalCode: string
   country: string
+  /** Locality / area, e.g. "Garki, Wuse II" (city mirrors area for older views). */
+  area?: string
+  landmark?: string
 }
 
 // Helper functions
@@ -205,13 +223,23 @@ export async function createOrder(orderData: Omit<Order, 'id' | 'created_at' | '
 
 export async function getOrders(options?: {
   status?: string
+  paymentStatus?: string
   limit?: number
   offset?: number
 }) {
   let query = supabase.from('orders').select('*', { count: 'exact' })
 
   if (options?.status && options.status !== 'all') {
-    query = query.eq('status', options.status)
+    // 'packed' covers rows written before the processing -> packed rename.
+    if (options.status === 'packed') {
+      query = query.in('status', ['packed', 'processing'])
+    } else {
+      query = query.eq('status', options.status)
+    }
+  }
+
+  if (options?.paymentStatus && options.paymentStatus !== 'all') {
+    query = query.eq('payment_status', options.paymentStatus)
   }
 
   if (options?.limit) {
@@ -239,10 +267,19 @@ export async function getOrder(id: string) {
   return data as Order
 }
 
-export async function updateOrderStatus(id: string, status: string, extras?: { trackingNumber?: string; estimatedDelivery?: string }) {
-  const updateData: Record<string, any> = { status }
+export async function updateOrderStatus(
+  id: string,
+  status: string,
+  extras?: {
+    trackingNumber?: string | null
+    estimatedDelivery?: string | null
+    metadata?: Record<string, any> | null
+  }
+) {
+  const updateData: Record<string, any> = { status, updated_at: new Date().toISOString() }
   if (extras?.trackingNumber !== undefined) updateData.tracking_number = extras.trackingNumber
   if (extras?.estimatedDelivery !== undefined) updateData.estimated_delivery = extras.estimatedDelivery
+  if (extras?.metadata !== undefined) updateData.metadata = extras.metadata
 
   const { data, error } = await supabase
     .from('orders')
@@ -260,10 +297,10 @@ export async function getOrderByReference(reference: string) {
     .from('orders')
     .select('*')
     .eq('payment_reference', reference)
-    .single()
+    .maybeSingle()
 
   if (error) throw error
-  return data as Order
+  return (data as Order | null) || null
 }
 
 export async function getOrderByCheckoutId(checkoutId: string) {
@@ -342,4 +379,242 @@ export async function markOrderPaymentFailed(id: string, metadata?: Record<strin
 
   if (error) throw error
   return (data as Order | null) || null
+}
+
+// ---------------------------------------------------------------------------
+// Delivery zones
+// ---------------------------------------------------------------------------
+
+export async function getDeliveryZones(options?: { activeOnly?: boolean }): Promise<DeliveryZone[]> {
+  if (!supabase) throw new Error('Supabase client not initialized')
+
+  let query = supabase.from('delivery_zones').select('*')
+  if (options?.activeOnly) {
+    query = query.eq('is_active', true)
+  }
+
+  const { data, error } = await query
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true })
+
+  if (error) throw error
+  return (data || []) as DeliveryZone[]
+}
+
+export async function getDeliveryZone(id: string): Promise<DeliveryZone | null> {
+  if (!supabase) throw new Error('Supabase client not initialized')
+
+  const { data, error } = await supabase
+    .from('delivery_zones')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle()
+
+  if (error) throw error
+  return (data as DeliveryZone | null) || null
+}
+
+export async function createDeliveryZone(input: DeliveryZoneInput): Promise<DeliveryZone> {
+  if (!supabase) throw new Error('Supabase client not initialized')
+
+  const { data, error } = await supabase
+    .from('delivery_zones')
+    .insert([zoneInputToRow(input)])
+    .select()
+    .single()
+
+  if (error) throw error
+  return data as DeliveryZone
+}
+
+export async function updateDeliveryZone(
+  id: string,
+  input: DeliveryZoneInput
+): Promise<DeliveryZone | null> {
+  if (!supabase) throw new Error('Supabase client not initialized')
+
+  const { data, error } = await supabase
+    .from('delivery_zones')
+    .update({ ...zoneInputToRow(input), updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select()
+    .maybeSingle()
+
+  if (error) throw error
+  return (data as DeliveryZone | null) || null
+}
+
+export async function deleteDeliveryZone(id: string): Promise<boolean> {
+  if (!supabase) throw new Error('Supabase client not initialized')
+
+  const { data, error } = await supabase
+    .from('delivery_zones')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+
+  if (error) throw error
+  return Boolean(data)
+}
+
+// ---------------------------------------------------------------------------
+// Checkout attempt cleanup
+// ---------------------------------------------------------------------------
+
+/**
+ * A new checkout attempt with the same browser token supersedes older pending
+ * orders, so a customer who edits their address can never end up with two
+ * live payment sessions counted as current orders.
+ */
+export async function abandonPendingOrdersForToken(token: string): Promise<number> {
+  if (!supabase || !token) return 0
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ payment_status: 'abandoned', updated_at: new Date().toISOString() })
+    .eq('checkout_token', token)
+    .eq('payment_status', 'pending')
+    .select('id')
+
+  if (error) throw error
+  return (data || []).length
+}
+
+/**
+ * Sweep stale pending orders: anything older than 24 hours, or whose Bachs
+ * session expiry has passed, is marked abandoned. Paid orders are never touched.
+ */
+export async function sweepAbandonedOrders(): Promise<number> {
+  if (!supabase) return 0
+
+  const nowIso = new Date().toISOString()
+  const cutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  let swept = 0
+
+  const staleByAge = await supabase
+    .from('orders')
+    .update({ payment_status: 'abandoned', updated_at: nowIso })
+    .eq('payment_status', 'pending')
+    .lt('created_at', cutoffIso)
+    .select('id')
+  if (staleByAge.error) throw staleByAge.error
+  swept += (staleByAge.data || []).length
+
+  const staleByExpiry = await supabase
+    .from('orders')
+    .update({ payment_status: 'abandoned', updated_at: nowIso })
+    .eq('payment_status', 'pending')
+    .lt('metadata->>bachs_expires_at', nowIso)
+    .select('id')
+  if (staleByExpiry.error) throw staleByExpiry.error
+  swept += (staleByExpiry.data || []).length
+
+  return swept
+}
+
+// ---------------------------------------------------------------------------
+// Payment events (webhook dedupe + audit trail)
+// ---------------------------------------------------------------------------
+
+export interface PaymentEventRecord {
+  id: string
+  provider: string
+  event_id: string | null
+  event_type: string
+  order_id: string | null
+  amount: number | null
+  currency: string | null
+  payload: Record<string, any>
+  outcome: string | null
+  last_error: string | null
+  received_at: string
+  processed_at: string | null
+}
+
+/**
+ * Record that a verified webhook event arrived.
+ *
+ * `id` is the stable dedupe key: Bachs' event id when present, otherwise a
+ * hash built by the caller. Returns `alreadyProcessed: true` when the event
+ * was fully handled before, so the caller can answer 200 without side effects.
+ * Rows whose earlier attempt failed (processed_at = null) are returned for retry.
+ */
+export async function claimPaymentEvent(input: {
+  id: string
+  provider?: string
+  eventId?: string | null
+  eventType: string
+  orderId?: string | null
+  amount?: number | null
+  currency?: string | null
+  payload: Record<string, any>
+}): Promise<{ event: PaymentEventRecord; alreadyProcessed: boolean }> {
+  if (!supabase) throw new Error('Supabase client not initialized')
+
+  const row = {
+    id: input.id,
+    provider: input.provider || 'bachs',
+    event_id: input.eventId ?? null,
+    event_type: input.eventType,
+    order_id: input.orderId ?? null,
+    amount: Number.isFinite(Number(input.amount)) ? Number(input.amount) : null,
+    currency: input.currency ?? null,
+    payload: input.payload || {},
+  }
+
+  const inserted = await supabase.from('payment_events').insert([row]).select().single()
+  if (!inserted.error && inserted.data) {
+    return { event: inserted.data as PaymentEventRecord, alreadyProcessed: false }
+  }
+
+  if (inserted.error && inserted.error.code !== '23505') {
+    throw inserted.error
+  }
+
+  const existing = await supabase
+    .from('payment_events')
+    .select('*')
+    .eq('id', input.id)
+    .single()
+  if (existing.error) throw existing.error
+
+  const event = existing.data as PaymentEventRecord
+  return { event, alreadyProcessed: Boolean(event.processed_at) }
+}
+
+export async function finishPaymentEvent(
+  id: string,
+  patch: {
+    outcome: string
+    orderId?: string | null
+    processed?: boolean
+    lastError?: string | null
+  }
+): Promise<void> {
+  if (!supabase) return
+
+  const update: Record<string, any> = {
+    outcome: patch.outcome,
+    last_error: patch.lastError ?? null,
+  }
+  if (patch.orderId !== undefined) update.order_id = patch.orderId
+  if (patch.processed !== false) update.processed_at = new Date().toISOString()
+
+  const { error } = await supabase.from('payment_events').update(update).eq('id', id)
+  if (error) throw error
+}
+
+export async function getPaymentEventsForOrder(orderId: string): Promise<PaymentEventRecord[]> {
+  if (!supabase) return []
+
+  const { data, error } = await supabase
+    .from('payment_events')
+    .select('*')
+    .eq('order_id', orderId)
+    .order('received_at', { ascending: false })
+    .limit(50)
+
+  if (error) throw error
+  return (data || []) as PaymentEventRecord[]
 }

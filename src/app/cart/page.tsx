@@ -5,14 +5,16 @@ import Image from 'next/image'
 import { Minus, Plus, X, ShoppingBag, ArrowLeft, ArrowRight, Shield, Truck } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { useCartStore } from '@/store/newCartStore'
+import { calculateOrderTotals, formatNaira } from '@/lib/pricing'
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, getSubtotal, getShipping, getTax, getTotalPrice, isLoaded } = useCartStore()
+  const { items, updateQuantity, removeItem, getSubtotal, isLoaded } = useCartStore()
 
   const subtotal = getSubtotal()
-  const shipping = getShipping()
-  const tax = getTax()
-  const total = getTotalPrice()
+  // Items + VAT only. Delivery is calculated from the delivery zone at checkout.
+  const totals = calculateOrderTotals({ subtotal })
+  const tax = totals.tax
+  const totalBeforeDelivery = totals.total
 
   if (!isLoaded) {
     return (
@@ -154,21 +156,24 @@ export default function CartPage() {
               <div className="space-y-3 mb-6">
                 <div className="flex justify-between text-sm text-ink/60">
                   <span>Subtotal</span>
-                  <span className="tabular-nums">₦{subtotal.toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between text-sm text-ink/60">
-                  <span>Shipping</span>
-                  <span className="tabular-nums">₦{shipping.toLocaleString()}</span>
+                  <span className="tabular-nums">{formatNaira(subtotal)}</span>
                 </div>
                 <div className="flex justify-between text-sm text-ink/60">
                   <span>VAT (7.5%)</span>
-                  <span className="tabular-nums">₦{tax.toLocaleString()}</span>
+                  <span className="tabular-nums">{formatNaira(tax)}</span>
+                </div>
+                <div className="flex justify-between text-sm text-ink/60">
+                  <span>Delivery</span>
+                  <span className="text-ink/70">Calculated at checkout</span>
                 </div>
                 <div className="border-t border-ink/[0.06] pt-4 mt-4">
                   <div className="flex justify-between">
-                    <span className="font-medium text-ink">Total</span>
-                    <span className="font-medium text-ink tabular-nums">₦{total.toLocaleString()}</span>
+                    <span className="font-medium text-ink">Total before delivery</span>
+                    <span className="font-medium text-ink tabular-nums">{formatNaira(totalBeforeDelivery)}</span>
                   </div>
+                  <p className="mt-1.5 text-[11px] text-ink/55">
+                    Delivery fee depends on your state and is shown before you pay.
+                  </p>
                 </div>
               </div>
 
@@ -187,7 +192,7 @@ export default function CartPage() {
                 </div>
                 <div className="flex items-center gap-2.5 text-[10px] text-ink/60 sm:text-[11px]">
                   <Truck size={12} strokeWidth={1.5} className="flex-shrink-0" />
-                  <span>Flat-rate ₦2,500 delivery on every order</span>
+                  <span>Nationwide delivery, priced by state at checkout</span>
                 </div>
               </div>
             </div>

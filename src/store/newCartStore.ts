@@ -32,12 +32,9 @@ interface CartState {
   toggleCart: () => void
   setLoaded: (loaded: boolean) => void
   
-  // Computed
+  // Computed — delivery is zoned and priced at checkout, never here.
   getTotalItems: () => number
-  getTotalPrice: () => number
   getSubtotal: () => number
-  getShipping: () => number
-  getTax: () => number
 }
 
 const parsePrice = (price: string): number => {
@@ -195,21 +192,6 @@ export const useCartStore = create<CartState>()(
         return state.items.reduce((total, item) => {
           return total + (parsePrice(item.price) * item.quantity)
         }, 0)
-      },
-
-      getShipping: () => {
-        const subtotal = get().getSubtotal()
-        return subtotal > 0 ? 2500 : 0
-      },
-
-      getTax: () => {
-        const subtotal = get().getSubtotal()
-        return Math.round(subtotal * 0.075) // 7.5% VAT
-      },
-
-      getTotalPrice: () => {
-        const state = get()
-        return state.getSubtotal() + state.getShipping() + state.getTax()
       },
     }),
     {

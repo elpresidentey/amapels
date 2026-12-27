@@ -1,57 +1,55 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { randomBytes } from 'crypto'
-import { createOrder, getProduct, updateOrderPayment, getProductImages } from '@/lib/supabase'
-import { calculateTotals, CURRENCY, toAmountString } from '@/lib/pricing'
+import {
+  createOrder,
+  updateOrderPayment,
+  abandonPendingOrdersForToken,
+} from '@/lib/supabase'
+import { calculateOrderTotals, CURRENCY, toAmountString, type OrderTotals } from '@/lib/pricing'
 import { createBachsCheckoutSession, getBachsConfig } from '@/lib/bachs'
+import { checkApiRateLimit } from '@/lib/apiRateLimit'
+import {
+  CheckoutError,
+  buildQuotePayload,
+  generateReference,
+  normalizeCheckoutToken,
+  parseAddress,
+  parseCheckoutItems,
+  parseCustomer,
+  parseExpectedTotal,
+  parseRecipient,
+  priceCheckoutItems,
+  publicSiteUrl,
+  selectQuoteOption,
+  type CheckoutPricedItem,
+  type ParsedAddress,
+  type ParsedCustomer,
+  type ParsedRecipient,
+} from '@/lib/checkout'
+import { requireDeliveryQuote, NoDeliveryZoneError } from '@/lib/deliveryRates'
+import type { DeliveryQuote, DeliveryOptionQuote } from '@/lib/delivery'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const MAX_QUANTITY = 99
-const MAX_LINES = 50
-
-const emailIsValid = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
-const phoneIsValid = (value: string) =>
-  /^(\+234|234|0)?([789][01])\d{8}$/.test(value.replace(/[\s\-()]/g, ''))
-
-function publicSiteUrl(): string | null {
-  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim()
-  if (!raw) return null
-  try {
-    const url = new URL(raw)
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
-    if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') return null
-    return url.origin
-  } catch {
-    return null
-  }
-}
-
-function generateReference(): string {
-  return `AMP-${Date.now()}-${randomBytes(4).toString('hex').toUpperCase()}`
-}
-
-interface IncomingItem {
-  productId?: unknown
-  quantity?: unknown
-}
-
 interface CheckoutBody {
-  customer?: {
-    name?: unknown
-    email?: unknown
-    phone?: unknown
-  }
+  customer?: { name?: unknown; email?: unknown; phone?: unknown } | null
   shippingAddress?: {
     street?: unknown
+    area?: unknown
     city?: unknown
+    landmark?: unknown
     state?: unknown
     postalCode?: unknown
     country?: unknown
-  }
+  } | null
+  recipient?: { name?: unknown; phone?: unknown } | null
+  isGift?: unknown
+  giftNote?: unknown
   items?: unknown
+  deliveryOption?: unknown
   marketingOptIn?: unknown
   expectedTotal?: unknown
+  checkoutToken?: unknown
 }
 
 export async function POST(request: NextRequest) {
@@ -65,6 +63,14 @@ export async function POST(request: NextRequest) {
     )
   }
 
+  const rate = await checkApiRateLimit(request, 'bachs-checkout', 60, 10 * 60 * 1000)
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many checkout attempts. Please wait a few minutes and try again.' },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+    )
+  }
+
   let body: CheckoutBody
   try {
     body = await request.json()
@@ -72,120 +78,168 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON in request body' }, { status: 400 })
   }
 
-  const name = typeof body.customer?.name === 'string' ? body.customer.name.trim() : ''
-  const email = typeof body.customer?.email === 'string' ? body.customer.email.trim().toLowerCase() : ''
-  const phone = typeof body.customer?.phone === 'string' ? body.customer.phone.trim() : ''
-  const address = body.shippingAddress || {}
-
-  const street = typeof address.street === 'string' ? address.street.trim() : ''
-  const city = typeof address.city === 'string' ? address.city.trim() : ''
-  const state = typeof address.state === 'string' ? address.state.trim() : ''
-  const postalCode = typeof address.postalCode === 'string' ? address.postalCode.trim() : ''
-  const country = typeof address.country === 'string' ? address.country.trim() : ''
-
+  // -------------------------------------------------------------------------
+  // 1. Validate everything the customer typed (collect all problems at once).
+  // -------------------------------------------------------------------------
   const problems: string[] = []
-  if (name.length < 2) problems.push('Customer name is required')
-  if (!emailIsValid(email)) problems.push('A valid email address is required')
-  if (!phoneIsValid(phone)) problems.push('A valid phone number is required')
-  if (!street) problems.push('Street address is required')
-  if (!city) problems.push('City is required')
-  if (!state) problems.push('State is required')
-  if (!country) problems.push('Country is required')
-
-  const rawItems = Array.isArray(body.items) ? (body.items as IncomingItem[]) : []
-  if (rawItems.length === 0) problems.push('Your bag is empty')
-  if (rawItems.length > MAX_LINES) problems.push('Too many items in one order')
-
-  if (problems.length > 0) {
-    return NextResponse.json({ error: problems[0], details: problems }, { status: 400 })
-  }
-
-  // Merge duplicate product lines and validate quantities before touching the DB.
-  const quantityByProduct = new Map<string, number>()
-  for (const item of rawItems) {
-    const productId = typeof item.productId === 'string' ? item.productId.trim() : ''
-    const quantity = Math.floor(Number(item.quantity))
-    if (!productId || !Number.isFinite(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
-      return NextResponse.json({ error: 'Each item needs a valid product and quantity' }, { status: 400 })
-    }
-    quantityByProduct.set(productId, (quantityByProduct.get(productId) || 0) + quantity)
-  }
-
-  // Price the order from the catalogue, never from the browser.
-  let pricedItems: Array<{
-    productId: string
-    name: string
-    price: number
-    quantity: number
-    image: string
-  }>
+  let customer: ParsedCustomer | null = null
+  let address: ParsedAddress | null = null
+  let recipient: ParsedRecipient | null = null
+  let quantityByProduct: Map<string, number> | null = null
 
   try {
-    pricedItems = await Promise.all(
-      Array.from(quantityByProduct.entries()).map(async ([productId, quantity]) => {
-        const product = await getProduct(productId)
-        if (!product) throw new Error('Product not found')
-
-        if (product.available === false || product.stock === 0) {
-          throw new Error(`${product.name} is no longer available`)
-        }
-        if (product.stock !== null && product.stock < quantity) {
-          throw new Error(`Only ${product.stock} of ${product.name} left in stock`)
-        }
-
-        const price = Number(product.price)
-        if (!Number.isFinite(price) || price < 0) {
-          throw new Error(`${product.name} does not have a valid price`)
-        }
-
-        return {
-          productId: product.id,
-          name: product.name,
-          price,
-          quantity,
-          image: getProductImages(product)[0] || '',
-        }
-      })
-    )
+    customer = parseCustomer(body.customer)
   } catch (error) {
-    const message = error instanceof Error ? error.message : ''
-    const clientSafe =
-      message.endsWith('is no longer available') ||
-      message.startsWith('Only ') ||
-      message.endsWith('does not have a valid price')
+    if (!(error instanceof CheckoutError)) throw error
+    problems.push(...(error.details?.length ? error.details : [error.message]))
+  }
+
+  try {
+    address = parseAddress(body.shippingAddress)
+  } catch (error) {
+    if (!(error instanceof CheckoutError)) throw error
+    problems.push(...(error.details?.length ? error.details : [error.message]))
+  }
+
+  try {
+    recipient = parseRecipient({
+      recipient: body.recipient,
+      isGift: body.isGift,
+      giftNote: body.giftNote,
+    })
+  } catch (error) {
+    if (!(error instanceof CheckoutError)) throw error
+    problems.push(...(error.details?.length ? error.details : [error.message]))
+  }
+
+  try {
+    quantityByProduct = parseCheckoutItems(body.items)
+  } catch (error) {
+    if (!(error instanceof CheckoutError)) throw error
+    problems.push(error.message)
+  }
+
+  if (problems.length > 0 || !customer || !address || !recipient || !quantityByProduct) {
     return NextResponse.json(
-      { error: clientSafe ? message : 'One of the items in your bag is no longer available.' },
+      {
+        error: problems[0] || 'Please check your checkout details',
+        details: problems,
+        code: 'INVALID_CHECKOUT',
+      },
+      { status: 400 }
+    )
+  }
+
+  // -------------------------------------------------------------------------
+  // 2. Server-side pricing: catalogue items + zone delivery fee + VAT.
+  //    Browser prices, fees and totals are never used.
+  // -------------------------------------------------------------------------
+  let pricedItems: CheckoutPricedItem[]
+  try {
+    pricedItems = await priceCheckoutItems(quantityByProduct)
+  } catch (error) {
+    if (error instanceof CheckoutError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code || 'ITEM_UNAVAILABLE' },
+        { status: error.status }
+      )
+    }
+    console.error('Checkout pricing failed:', error)
+    return NextResponse.json(
+      { error: 'One of the items in your bag is no longer available.' },
       { status: 409 }
     )
   }
 
-  const subtotal = pricedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
-  const totals = calculateTotals(subtotal)
+  let quote: DeliveryQuote
+  try {
+    quote = await requireDeliveryQuote(address.state)
+  } catch (error) {
+    if (error instanceof NoDeliveryZoneError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code, state: error.state },
+        { status: 422 }
+      )
+    }
+    console.error('Could not resolve delivery zone:', error)
+    return NextResponse.json(
+      { error: 'Could not calculate delivery right now. Please try again.' },
+      { status: 500 }
+    )
+  }
 
-  const expectedTotal = Number(body.expectedTotal)
-  if (Number.isFinite(expectedTotal) && Math.abs(expectedTotal - totals.total) > 0.5) {
+  let option: DeliveryOptionQuote
+  try {
+    option = selectQuoteOption(quote, body.deliveryOption)
+  } catch (error) {
+    if (error instanceof CheckoutError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code || 'INVALID_DELIVERY_OPTION' },
+        { status: error.status }
+      )
+    }
+    throw error
+  }
+
+  const totals: OrderTotals = calculateOrderTotals({
+    items: pricedItems,
+    deliveryFee: option.fee,
+  })
+
+  // -------------------------------------------------------------------------
+  // 3. Make sure the total the customer reviewed is still the total we charge.
+  // -------------------------------------------------------------------------
+  const expectedTotal = parseExpectedTotal(body.expectedTotal)
+  if (expectedTotal !== null && Math.abs(expectedTotal - totals.total) > 0.5) {
     return NextResponse.json(
       {
-        error: 'Your bag total changed. Please review it before paying.',
+        error: 'Your order total changed. Please review it before paying.',
         code: 'PRICE_CHANGED',
         totals,
+        selectedOption: option.code,
+        selectedTotals: totals,
+        quote: buildQuotePayload(pricedItems, quote),
         items: pricedItems.map((item) => ({ productId: item.productId, price: item.price })),
       },
       { status: 409 }
     )
   }
 
+  // -------------------------------------------------------------------------
+  // 4. Create the pending order snapshot, superseding older attempts from this
+  //    browser session (e.g. the customer went back and edited the address).
+  // -------------------------------------------------------------------------
   const reference = generateReference()
   const marketingOptIn = body.marketingOptIn === true
+  const checkoutToken = normalizeCheckoutToken(body.checkoutToken)
+  const nowIso = new Date().toISOString()
+
+  if (checkoutToken) {
+    try {
+      await abandonPendingOrdersForToken(checkoutToken)
+    } catch (error) {
+      // Older databases without the checkout_token column would already have
+      // failed migration checks; log and continue so checkout is not blocked.
+      console.error('Could not supersede previous checkout attempts:', error)
+    }
+  }
 
   let order
   try {
     order = await createOrder({
-      customer_name: name,
-      customer_email: email,
-      customer_phone: phone,
+      customer_name: customer.name,
+      customer_email: customer.email,
+      customer_phone: customer.phone,
       items: pricedItems,
-      shipping_address: { street, city, state, postalCode, country },
+      shipping_address: {
+        street: address.street,
+        area: address.area,
+        city: address.area,
+        landmark: address.landmark,
+        state: address.state,
+        postalCode: address.postalCode,
+        country: address.country,
+      },
       payment_reference: reference,
       payment_status: 'pending',
       status: 'pending',
@@ -195,18 +249,44 @@ export async function POST(request: NextRequest) {
       total: totals.total,
       tracking_number: null,
       estimated_delivery: null,
+      recipient_name: recipient.isGift ? recipient.name : null,
+      recipient_phone: recipient.isGift ? recipient.phone : null,
+      gift_note: recipient.isGift && recipient.giftNote ? recipient.giftNote : null,
+      delivery_zone_id: quote.zone.id,
+      delivery_zone_name: quote.zone.name,
+      delivery_option: option.code,
+      delivery_eta_min_days: option.etaMinDays,
+      delivery_eta_max_days: option.etaMaxDays,
+      delivery_area: address.area,
+      delivery_landmark: address.landmark || null,
+      discount_total: totals.discount,
+      checkout_token: checkoutToken,
       metadata: {
         payment_provider: 'bachs',
         marketingOptIn,
         bachs_reference: reference,
         bachs_checkout_id: null,
+        delivery_zone_name: quote.zone.name,
+        delivery_option: option.code,
+        delivery_option_label: option.label,
+        delivery_fee: option.fee,
+        delivery_eta: option.etaLabel,
+        delivery_area: address.area,
+        is_gift: recipient.isGift,
+        timeline: [{ status: 'pending', at: nowIso, note: 'Order placed' }],
       },
     })
   } catch (error) {
     console.error('Could not create pending order:', error)
-    return NextResponse.json({ error: 'Could not start your order. Please try again.' }, { status: 500 })
+    return NextResponse.json(
+      { error: 'Could not start your order. Please try again.' },
+      { status: 500 }
+    )
   }
 
+  // -------------------------------------------------------------------------
+  // 5. Create the Bachs checkout session for the server-calculated total.
+  // -------------------------------------------------------------------------
   const siteUrl = publicSiteUrl()
   const idempotencyKey = `checkout-${order.id}`
 
@@ -214,7 +294,11 @@ export async function POST(request: NextRequest) {
     const session = await createBachsCheckoutSession(
       {
         pricing: { currency: CURRENCY, amount: toAmountString(totals.total) },
-        customer: { email, name, ...(phone ? { phone_number: phone } : {}) },
+        customer: {
+          email: customer.email,
+          name: customer.name,
+          ...(customer.phone ? { phone_number: customer.phone } : {}),
+        },
         reference,
         metadata: {
           order_id: order.id,
@@ -222,8 +306,8 @@ export async function POST(request: NextRequest) {
         },
         ...(siteUrl
           ? {
-              success_url: `${siteUrl}/checkout/complete`,
-              cancel_url: `${siteUrl}/cart`,
+              success_url: `${siteUrl}/checkout/complete?reference=${encodeURIComponent(reference)}`,
+              cancel_url: `${siteUrl}/checkout`,
             }
           : {}),
       },
@@ -251,6 +335,16 @@ export async function POST(request: NextRequest) {
       orderNumber: order.order_number,
       reference,
       totals,
+      delivery: {
+        zoneId: quote.zone.id,
+        zoneName: quote.zone.name,
+        option: option.code,
+        optionLabel: option.label,
+        fee: option.fee,
+        etaMinDays: option.etaMinDays,
+        etaMaxDays: option.etaMaxDays,
+        etaLabel: option.etaLabel,
+      },
     })
   } catch (error) {
     console.error('Could not create Bachs checkout session:', error)
