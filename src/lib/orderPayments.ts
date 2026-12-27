@@ -3,7 +3,11 @@
 // paid sends the confirmation email, thanks to markOrderPaid's conditional update.
 
 import { getOrder, getOrderByCheckoutId, getOrderByReference, markOrderPaid, Order } from './supabase'
-import { sendOrderConfirmation } from './email'
+import {
+  sendOrderConfirmation,
+  sendOwnerOrderAlert,
+  type OrderConfirmationData,
+} from './email'
 import { subscribeToNewsletter } from './newsletter'
 import { amountsMatch, CURRENCY } from './pricing'
 import { deliveryOptionLabel, orderEtaLabel } from './delivery'
@@ -110,42 +114,50 @@ export async function fulfilOrder(order: Order, payment: BachsPayment) {
     return { order: latest, firstTime: false }
   }
 
+  const emailData: OrderConfirmationData = {
+    customerName: updated.customer_name,
+    customerEmail: updated.customer_email,
+    customerPhone: updated.customer_phone,
+    orderNumber: updated.order_number,
+    items: (updated.items || []).map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      price: item.price,
+    })),
+    subtotal: updated.subtotal,
+    shippingCost: updated.shipping_cost,
+    discount: Number(updated.discount_total) || 0,
+    tax: updated.tax,
+    total: updated.total,
+    paymentReference: updated.payment_reference,
+    estimatedDelivery: updated.estimated_delivery,
+    deliveryOptionLabel: deliveryOptionLabel(updated.delivery_option),
+    deliveryZoneName: updated.delivery_zone_name || null,
+    deliveryEtaLabel: orderEtaLabel(updated.delivery_eta_min_days, updated.delivery_eta_max_days),
+    recipientName: updated.recipient_name || null,
+    recipientPhone: updated.recipient_phone || null,
+    giftNote: updated.gift_note || null,
+    shippingAddress: {
+      street: updated.shipping_address?.street || '',
+      city: updated.shipping_address?.city || '',
+      state: updated.shipping_address?.state || '',
+      country: updated.shipping_address?.country || '',
+      postalCode: updated.shipping_address?.postalCode || '',
+      area: updated.shipping_address?.area || updated.delivery_area || '',
+      landmark: updated.shipping_address?.landmark || updated.delivery_landmark || '',
+    },
+  }
+
   try {
-    await sendOrderConfirmation({
-      customerName: updated.customer_name,
-      customerEmail: updated.customer_email,
-      orderNumber: updated.order_number,
-      items: (updated.items || []).map((item) => ({
-        name: item.name,
-        quantity: item.quantity,
-        price: item.price,
-      })),
-      subtotal: updated.subtotal,
-      shippingCost: updated.shipping_cost,
-      discount: Number(updated.discount_total) || 0,
-      tax: updated.tax,
-      total: updated.total,
-      paymentReference: updated.payment_reference,
-      estimatedDelivery: updated.estimated_delivery,
-      deliveryOptionLabel: deliveryOptionLabel(updated.delivery_option),
-      deliveryZoneName: updated.delivery_zone_name || null,
-      deliveryEtaLabel: orderEtaLabel(updated.delivery_eta_min_days, updated.delivery_eta_max_days),
-      recipientName: updated.recipient_name || null,
-      recipientPhone: updated.recipient_phone || null,
-      giftNote: updated.gift_note || null,
-      shippingAddress: {
-        street: updated.shipping_address?.street || '',
-        city: updated.shipping_address?.city || '',
-        state: updated.shipping_address?.state || '',
-        country: updated.shipping_address?.country || '',
-        postalCode: updated.shipping_address?.postalCode || '',
-        area: updated.shipping_address?.area || updated.delivery_area || '',
-        landmark: updated.shipping_address?.landmark || updated.delivery_landmark || '',
-      },
-    })
+    // Send the customer confirmation and owner alert together so a slow mail
+    // provider cannot double the checkout verification wait.
+    await Promise.all([
+      sendOrderConfirmation(emailData),
+      sendOwnerOrderAlert(emailData),
+    ])
   } catch (error) {
-    // sendOrderConfirmation already swallows its own failures; this is defensive.
-    console.error('Order confirmation email failed:', error)
+    // Both senders swallow their own failures; this is defensive.
+    console.error('Order confirmation or owner alert failed:', error)
   }
 
   if ((updated.metadata as any)?.marketingOptIn === true) {

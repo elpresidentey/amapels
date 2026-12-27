@@ -3,9 +3,13 @@ import { getOrder, getPaymentEventsForOrder, updateOrderStatus } from '@/lib/sup
 import { requireAdmin } from '@/lib/admin-guard'
 import {
   FULFILMENT_STATUSES,
+  FULFILMENT_STATUS_LABELS,
   normalizeFulfilmentStatus,
   serializeAdminOrder,
+  type FulfilmentStatus,
 } from '@/lib/orderPayments'
+import { sendOrderStatusUpdate } from '@/lib/email'
+import { orderEtaLabel } from '@/lib/delivery'
 
 interface OrderBody {
   status?: unknown
@@ -189,10 +193,47 @@ export async function PUT(
       metadata,
     })
 
+    // Notify the customer when a paid order changes to a customer-facing stage,
+    // or when tracking details are added while the order is packed/shipped.
+    const previousTracking = (order.tracking_number || '').trim()
+    const currentTracking = (updated.tracking_number || '').trim()
+    const trackingChanged = trackingNumber !== undefined && currentTracking !== previousTracking
+    const notifiableStatuses = new Set<FulfilmentStatus>(['packed', 'shipped', 'delivered', 'cancelled'])
+    const shouldEmailCustomer =
+      updated.payment_status === 'paid' &&
+      ((statusChanged && notifiableStatuses.has(nextStatus)) ||
+        (trackingChanged &&
+          !statusChanged &&
+          (nextStatus === 'packed' || nextStatus === 'shipped')))
+
+    let statusEmailSent = false
+    if (shouldEmailCustomer) {
+      try {
+        const result = await sendOrderStatusUpdate({
+          customerName: updated.customer_name,
+          customerEmail: updated.customer_email,
+          orderNumber: updated.order_number,
+          status: nextStatus,
+          statusLabel: FULFILMENT_STATUS_LABELS[nextStatus],
+          trackingNumber: updated.tracking_number || null,
+          estimatedDelivery:
+            updated.estimated_delivery ||
+            orderEtaLabel(updated.delivery_eta_min_days, updated.delivery_eta_max_days) ||
+            null,
+          note: note || null,
+        })
+        statusEmailSent = result.sent
+      } catch (emailError) {
+        // A mail outage must never fail the admin fulfilment update.
+        console.error('Order status email failed:', emailError)
+      }
+    }
+
     return NextResponse.json({
       success: true,
       message: 'Order status updated successfully',
       order: serializeAdminOrder(updated),
+      statusEmailSent,
     })
   } catch (error) {
     console.error('Order update error:', error)

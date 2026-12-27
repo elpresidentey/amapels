@@ -267,10 +267,14 @@ export default function AdminOrdersPage() {
       setTrackingInput(updated.trackingNumber || '')
       setDeliveryInput(updated.estimatedDelivery || '')
       setNoteInput('')
-      showMessage(
+      const savedMessage =
         newStatus && newStatus !== selectedOrder.status
           ? `Order marked ${newStatus}`
           : 'Order details saved'
+      showMessage(
+        result.statusEmailSent
+          ? `${savedMessage} — customer notified by email`
+          : savedMessage
       )
       await fetchOrders(true)
       try {

@@ -57,6 +57,8 @@ select count(*) from payment_events;
 | `BACHS_WEBHOOK_SECRET` | yes | Signing secret from Bachs Developer Portal → Webhooks. Missing → webhook answers **500** and no payment can be confirmed by webhook. Must match the server value when running tests locally. |
 | `NEXT_PUBLIC_SITE_URL` | recommended | Public origin for Bachs `success_url` / `cancel_url` (`/checkout/complete?reference=...` and `/checkout`). Falls back to Vercel's production URL env vars. Localhost is not accepted by Bachs, so return URLs are omitted locally. |
 | `CRON_SECRET` | recommended | Bearer token for `GET/POST /api/cron/sweep-orders`. Vercel Cron sends it automatically. |
+| `RESEND_API_KEY` / `EMAIL_FROM` / `EMAIL_REPLY_TO` | recommended | Transactional email delivery (Resend or Gmail SMTP). Without it confirmation and status emails are skipped with a log. |
+| `ORDER_ALERT_EMAIL` | optional | Where paid-order alerts go (comma-separated for several recipients). Defaults to `ADMIN_EMAIL`. |
 
 Put values in `.env.local` for development and in the Vercel project for
 production. Never prefix secrets with `NEXT_PUBLIC_`.
@@ -187,8 +189,10 @@ webhook, and only when the order is not already paid. Both paths call
    (`assertPaymentMatchesOrder`),
 2. atomically flips `payment_status` to `paid` only if it isn't already paid
    (so concurrent webhook + browser verify send the confirmation email once),
-3. sends the priced confirmation email and subscribes to the newsletter when
-   `metadata.marketingOptIn === true`.
+3. sends the priced customer confirmation email and a paid-order alert to the
+   store owner (`ORDER_ALERT_EMAIL`, falling back to `ADMIN_EMAIL`), then
+   subscribes to the newsletter when `metadata.marketingOptIn === true`.
+   Both emails send once; mail failures never fail fulfilment.
 
 ### Webhook (`POST /api/bachs/webhook`)
 
@@ -238,6 +242,12 @@ Legacy `processing` is treated and serialised as `packed`.
 - Admins can edit tracking number, estimated delivery (ETA text) and add a
   fulfilment note; every change appends to `metadata.timeline`, and payment
   events are shown in the order drawer.
+- Customer status emails go out automatically when a paid order moves to
+  `packed`, `shipped`, `delivered` or `cancelled`, or when tracking details are
+  added while packed/shipped. They include the order number, status, tracking
+  number, ETA, note and a `/track-order` link. Note-only edits send no email.
+  The admin toast confirms when a customer email was sent; mail failures never
+  block the update.
 - **Admin → Orders** has payment/status filters, per-order detail
   (`GET /api/orders/[id]` returns `{ order, paymentEvents }`), the sweep button
   and the packing-slip link.
@@ -296,8 +306,10 @@ What the scripts assert, mapped to the requirements:
 - It requires `BACHS_WEBHOOK_SECRET` in env / `.env.local` / `.env` matching the
   server, and a valid sandbox `BACHS_API_KEY` on the server.
 - It creates real rows in Supabase and real Bachs sandbox sessions, and paid
-  webhooks trigger the real order-confirmation email. Point `--email=` at an
-  inbox you control; test orders are printed at the end for cleanup.
+  webhooks trigger the real customer confirmation and owner alert emails, while
+  admin status transitions trigger real status emails. Point `--email=` at an
+  inbox you control (and configure `ORDER_ALERT_EMAIL` if testing against a live
+  owner inbox); test orders are printed at the end for cleanup.
 - It does not enter card details in the Bachs overlay; payment results are
   simulated with correctly signed webhooks.
 
