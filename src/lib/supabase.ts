@@ -224,10 +224,32 @@ export async function createOrder(orderData: Omit<Order, 'id' | 'created_at' | '
 export async function getOrders(options?: {
   status?: string
   paymentStatus?: string
+  search?: string
   limit?: number
   offset?: number
 }) {
   let query = supabase.from('orders').select('*', { count: 'exact' })
+
+  // Free-text search across the fields admins look up by phone/drawer. Strip
+  // PostgREST filter syntax characters so the term cannot alter the query.
+  const search = (options?.search || '')
+    .replace(/[^\p{L}\p{N}@.+\-\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80)
+  if (search) {
+    const pattern = `%${search}%`
+    query = query.or(
+      [
+        `order_number.ilike.${pattern}`,
+        `customer_name.ilike.${pattern}`,
+        `customer_email.ilike.${pattern}`,
+        `customer_phone.ilike.${pattern}`,
+        `tracking_number.ilike.${pattern}`,
+        `payment_reference.ilike.${pattern}`,
+      ].join(',')
+    )
+  }
 
   if (options?.status && options.status !== 'all') {
     // 'packed' covers rows written before the processing -> packed rename.

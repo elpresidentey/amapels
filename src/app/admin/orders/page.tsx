@@ -12,6 +12,7 @@ import {
   Package,
   Printer,
   RefreshCw,
+  Search,
   Truck,
   X,
 } from 'lucide-react'
@@ -133,6 +134,8 @@ export default function AdminOrdersPage() {
   const [toastType, setToastType] = useState<'success' | 'error'>('success')
   const [statusFilter, setStatusFilter] = useState('all')
   const [paymentFilter, setPaymentFilter] = useState('all')
+  const [searchInput, setSearchInput] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
   const [trackingInput, setTrackingInput] = useState('')
   const [deliveryInput, setDeliveryInput] = useState('')
   const [noteInput, setNoteInput] = useState('')
@@ -153,6 +156,7 @@ export default function AdminOrdersPage() {
         const params = new URLSearchParams()
         if (statusFilter !== 'all') params.set('status', statusFilter)
         if (paymentFilter !== 'all') params.set('paymentStatus', paymentFilter)
+        if (searchQuery.trim()) params.set('search', searchQuery.trim())
         const query = params.toString()
         const response = await fetch(`/api/orders${query ? `?${query}` : ''}`, {
           headers: getAdminAuthHeaders(),
@@ -174,8 +178,13 @@ export default function AdminOrdersPage() {
         if (!silent) setLoading(false)
       }
     },
-    [paymentFilter, router, showMessage, statusFilter]
+    [paymentFilter, router, searchQuery, showMessage, statusFilter]
   )
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setSearchQuery(searchInput), 300)
+    return () => window.clearTimeout(timeout)
+  }, [searchInput])
 
   useEffect(() => {
     void fetchOrders()
@@ -354,6 +363,21 @@ export default function AdminOrdersPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search
+                size={14}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-black/40"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="Search order, name, email, phone"
+                aria-label="Search orders"
+                className="w-56 rounded-xl border border-gold bg-white py-2.5 pl-8 pr-3 text-sm text-black-dark outline-none placeholder:text-black/40 focus:ring-2 focus:ring-gold/30"
+              />
+            </div>
             <select
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}

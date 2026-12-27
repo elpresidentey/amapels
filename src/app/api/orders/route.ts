@@ -308,6 +308,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const status = searchParams.get('status')
     const paymentStatus = searchParams.get('paymentStatus')
+    const search = searchParams.get('search')
     const limit = Math.max(1, Math.min(parseInt(searchParams.get('limit') || '50'), 100))
     const page = Math.max(parseInt(searchParams.get('page') || '1'), 1)
     const offset = (page - 1) * limit
@@ -315,6 +316,7 @@ export async function GET(request: NextRequest) {
     const { orders, total } = await getOrders({
       status: status || undefined,
       paymentStatus: paymentStatus || undefined,
+      search: search || undefined,
       limit,
       offset,
     })
