@@ -1,8 +1,5 @@
 // Environment configuration and validation
 export const config = {
-  // Database
-  mongodbUri: process.env.MONGODB_URI || '',
-  
   // App
   nodeEnv: process.env.NODE_ENV || 'development',
   nextPublicUrl: process.env.NEXT_PUBLIC_URL || 'http://localhost:3000',
@@ -11,7 +8,7 @@ export const config = {
   bachsApiKey: process.env.BACHS_API_KEY || '',
   bachsWebhookSecret: process.env.BACHS_WEBHOOK_SECRET || '',
 
-  // Email (when implemented)
+  // Email
   emailUser: process.env.EMAIL_USER || '',
   emailPassword: process.env.EMAIL_PASSWORD || '',
 
@@ -29,10 +26,6 @@ export const config = {
 // Validate required environment variables
 export function validateConfig() {
   const errors: string[] = []
-  
-  if (!config.mongodbUri) {
-    errors.push('MONGODB_URI is required')
-  }
   
   if (config.nodeEnv === 'production') {
     if (config.jwtSecret === 'your-fallback-secret-key-change-in-production') {

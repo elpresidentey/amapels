@@ -1,13 +1,15 @@
 import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import CustomerLoginChallenge from '@/models/CustomerLoginChallenge'
-import dbConnect from '@/lib/mongodb'
 import { checkApiRateLimit } from '@/lib/apiRateLimit'
 import { createSessionCookie } from '@/lib/customer-session'
+import {
+  consumeLoginChallenge,
+  getActiveLoginChallenge,
+  incrementLoginAttempts,
+  MAX_LOGIN_ATTEMPTS,
+} from '@/lib/loginChallenges'
 
 export const dynamic = 'force-dynamic'
-
-const MAX_ATTEMPTS = 5
 
 function hashCode(email: string, code: string, secret: string) {
   return crypto.createHmac('sha256', secret).update(`${email}\0${code}`).digest('hex')
@@ -43,34 +45,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Sign-in is temporarily unavailable.' }, { status: 503 })
     }
 
-    await dbConnect()
-    await CustomerLoginChallenge.init()
-    const challenge = await CustomerLoginChallenge.findOne({ email, expiresAt: { $gt: new Date() } })
-      .select('_id name codeHash attempts')
-      .lean()
-
-    if (!challenge || challenge.attempts >= MAX_ATTEMPTS) {
+    const challenge = await getActiveLoginChallenge(email)
+    if (!challenge || challenge.attempts >= MAX_LOGIN_ATTEMPTS) {
       return NextResponse.json({ error: 'The code is invalid or expired. Request a new code and try again.' }, { status: 400 })
     }
 
     const submittedHash = hashCode(email, code, secret)
-    const expected = Buffer.from(challenge.codeHash, 'hex')
+    const expected = Buffer.from(challenge.code_hash, 'hex')
     const submitted = Buffer.from(submittedHash, 'hex')
     if (expected.length !== submitted.length || !crypto.timingSafeEqual(expected, submitted)) {
-      await CustomerLoginChallenge.updateOne(
-        { _id: challenge._id, attempts: { $lt: MAX_ATTEMPTS } },
-        { $inc: { attempts: 1 } }
-      )
+      await incrementLoginAttempts(email, challenge.code_hash, challenge.attempts)
       return NextResponse.json({ error: 'The code is invalid or expired. Request a new code and try again.' }, { status: 400 })
     }
 
-    // Deleting the challenge atomically makes the code single-use, including under concurrent requests.
-    const consumed = await CustomerLoginChallenge.findOneAndDelete({
-      _id: challenge._id,
-      codeHash: submittedHash,
-      attempts: { $lt: MAX_ATTEMPTS },
-      expiresAt: { $gt: new Date() },
-    }).lean()
+    const consumed = await consumeLoginChallenge(email, submittedHash)
     if (!consumed) {
       return NextResponse.json({ error: 'The code is invalid or expired. Request a new code and try again.' }, { status: 400 })
     }

@@ -1,8 +1,7 @@
 import type { MetadataRoute } from "next"
 import { getProducts } from "@/lib/supabase"
 import { isShopifyConfigured, getShopifyProducts } from "@/lib/shopify"
-import dbConnect from "@/lib/mongodb"
-import BlogPost from "@/models/BlogPost"
+import { getBlogPostSitemapEntries } from "@/lib/blog"
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://amapelsng.com"
 
@@ -66,15 +65,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  // Journal posts (MongoDB). A failure here must never break the sitemap.
+  // Journal posts (Supabase). A failure here must never break the sitemap.
   const journalRoutes: MetadataRoute.Sitemap = []
   try {
-    await dbConnect()
-    const posts = (await BlogPost.find({ published: true })
-      .select("slug updatedAt publishedAt")
-      .sort({ publishedAt: -1 })
-      .limit(200)
-      .lean()) as Array<{ slug?: string; updatedAt?: Date; publishedAt?: Date }>
+    const posts = await getBlogPostSitemapEntries(200)
 
     for (const post of posts) {
       if (!post.slug) continue

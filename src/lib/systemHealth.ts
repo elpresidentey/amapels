@@ -71,25 +71,20 @@ export async function validateEnvironment(): Promise<HealthCheck[]> {
     })
   }
 
-  // Check MongoDB configuration
-  const mongoUri = process.env.MONGODB_URI
-  if (!mongoUri) {
+  // Check email delivery configuration (sign-in codes and order emails)
+  const hasGmail = Boolean(process.env.GMAIL_APP_PASSWORD?.trim())
+  const resendKey = process.env.RESEND_API_KEY?.trim()
+  if (hasGmail || resendKey) {
     checks.push({
-      name: 'Database Configuration',
-      status: 'fail',
-      message: 'Missing MONGODB_URI environment variable'
-    })
-  } else if (!mongoUri.startsWith('mongodb')) {
-    checks.push({
-      name: 'Database Configuration',
-      status: 'fail',
-      message: 'Invalid MongoDB URI format'
+      name: 'Email Delivery',
+      status: 'pass',
+      message: hasGmail ? 'Gmail SMTP email configured' : 'Resend email configured',
     })
   } else {
     checks.push({
-      name: 'Database Configuration',
-      status: 'pass',
-      message: 'Database URI configured'
+      name: 'Email Delivery',
+      status: 'warn',
+      message: 'No email provider configured; sign-in codes and order confirmations will be skipped',
     })
   }
 

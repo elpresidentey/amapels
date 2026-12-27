@@ -3,7 +3,7 @@ import { absoluteUrl, jsonLd, pageMetadata } from "@/lib/seo"
 import { getPostForSeo } from "@/lib/blog-seo"
 import JournalPostClient from "./JournalPostClient"
 
-// Posts come from MongoDB at request time, not at build time.
+// Posts come from Supabase at request time, not at build time.
 export const dynamic = "force-dynamic"
 
 type Props = { params: { slug: string } }

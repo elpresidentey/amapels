@@ -18,7 +18,12 @@ export const supabase = supabaseUrl && supabaseKey
       auth: {
         persistSession: false,
         autoRefreshToken: false
-      }
+      },
+      // Next.js caches GET fetches by default; Supabase reads must always be
+      // fresh so admin edits (blog posts, products, orders) appear immediately.
+      global: {
+        fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }),
+      },
     })
   : null as any
 

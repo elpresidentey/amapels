@@ -1,6 +1,6 @@
 # AMAPELS - Luxury Jewelry E-commerce
 
-A modern, elegant e-commerce platform for artisan jewelry, built with Next.js 14, TypeScript, and MongoDB.
+A modern, elegant e-commerce platform for artisan jewelry, built with Next.js 14, TypeScript, and Supabase.
 
 ## 🌟 Features
 
@@ -23,7 +23,7 @@ A modern, elegant e-commerce platform for artisan jewelry, built with Next.js 14
 - **Framework**: Next.js 14 (App Router)
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
-- **Database**: MongoDB
+- **Database**: Supabase (PostgreSQL)
 - **Payments**: Bachs
 - **Animations**: Framer Motion
 - **State Management**: Zustand
@@ -33,7 +33,7 @@ A modern, elegant e-commerce platform for artisan jewelry, built with Next.js 14
 
 - Node.js 18+ 
 - npm or yarn
-- MongoDB database
+- Supabase project
 - Bachs account
 
 ## 🔧 Installation
@@ -56,7 +56,9 @@ cp .env.example .env
 
 Edit `.env` with your configuration:
 ```env
-MONGODB_URI=your_mongodb_connection_string
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key-here
 BACHS_API_KEY=sk_sandbox_your_bachs_secret_key
 BACHS_WEBHOOK_SECRET=your_bachs_webhook_signing_secret
 ADMIN_USERNAME=your_admin_username

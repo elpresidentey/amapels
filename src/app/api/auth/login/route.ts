@@ -1,13 +1,14 @@
 import crypto from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import CustomerLoginChallenge from '@/models/CustomerLoginChallenge'
-import dbConnect from '@/lib/mongodb'
 import { checkApiRateLimit } from '@/lib/apiRateLimit'
 import { sendCustomerLoginCode } from '@/lib/email'
+import {
+  deleteLoginChallenge,
+  saveLoginChallenge,
+} from '@/lib/loginChallenges'
 
 export const dynamic = 'force-dynamic'
 
-const CODE_TTL_MS = 10 * 60 * 1000
 const RESEND_COOLDOWN_MS = 60 * 1000
 
 function hashCode(email: string, code: string, secret: string) {
@@ -44,56 +45,39 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Sign-in is temporarily unavailable.' }, { status: 503 })
     }
 
-    await dbConnect()
-    await CustomerLoginChallenge.init()
-
     const code = crypto.randomInt(0, 100_000_000).toString().padStart(8, '0')
     const codeHash = hashCode(email, code, secret)
-    const now = new Date()
-    const challengeFilter = {
-      email,
-      $or: [
-        { lastSentAt: { $lte: new Date(now.getTime() - RESEND_COOLDOWN_MS) } },
-        { lastSentAt: { $exists: false } },
-      ],
-    }
-
-    let challenge
-    try {
-      challenge = await CustomerLoginChallenge.findOneAndUpdate(
-        challengeFilter,
-        {
-          $set: {
-            name: nameInput || email.split('@')[0],
-            codeHash,
-            attempts: 0,
-            lastSentAt: now,
-            expiresAt: new Date(now.getTime() + CODE_TTL_MS),
-          },
-          $setOnInsert: { email },
-        },
-        { new: true, upsert: true, setDefaultsOnInsert: true }
-      ).lean()
-    } catch (error) {
-      // A duplicate-key upsert means a recent challenge already exists.
-      if ((error as { code?: number })?.code === 11000) {
-        return NextResponse.json({ success: true, message: 'If the address can receive mail, a code has been sent.' })
-      }
-      throw error
-    }
-
-    if (!challenge) throw new Error('Could not create a sign-in challenge')
 
     let result
     try {
-      result = await sendCustomerLoginCode(email, code)
+      result = await saveLoginChallenge({
+        email,
+        name: nameInput || email.split('@')[0],
+        codeHash,
+        now: new Date(),
+        cooldownMs: RESEND_COOLDOWN_MS,
+      })
+    } catch (error) {
+      console.error('Could not store sign-in challenge:', error)
+      return NextResponse.json({ error: 'Sign-in is temporarily unavailable.' }, { status: 503 })
+    }
+
+    if (result.throttled) {
+      return NextResponse.json({ success: true, message: 'If the address can receive mail, a code has been sent.' })
+    }
+
+    let emailResult
+    try {
+      emailResult = await sendCustomerLoginCode(email, code)
     } catch (error) {
       console.error('Customer sign-in email delivery failed:', error)
-      result = { sent: false, reason: 'Email provider error' }
+      emailResult = { sent: false, reason: 'Email provider error' }
     }
-    if (!result.sent) {
-      await CustomerLoginChallenge.deleteOne({ _id: challenge._id, codeHash })
-      console.error('Customer sign-in email could not be sent:', result.reason || 'Email provider unavailable')
+    if (!emailResult.sent) {
+      await deleteLoginChallenge(email, codeHash).catch((error) => {
+        console.error('Could not clear unsent sign-in challenge:', error)
+      })
+      console.error('Customer sign-in email could not be sent:', emailResult.reason || 'Email provider unavailable')
       return NextResponse.json({ error: 'We could not send a sign-in code right now. Please try again later.' }, { status: 503 })
     }
 

@@ -1,8 +1,8 @@
 /**
  * Seeds the AMAPELS journal with the store's guide post.
  *
- * Reads MONGODB_URI from .env (same source as the Next.js app) and inserts
- * the post into the same collection the app reads through /api/blog.
+ * Reads Supabase config from .env / .env.local and upserts the post into
+ * public.blog_posts (the table the app reads through /api/blog).
  * Idempotent: re-running updates the existing post by slug instead of
  * duplicating it.
  *
@@ -10,20 +10,31 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import mongoose from 'mongoose'
+import { createClient } from '@supabase/supabase-js'
 
-const envPath = path.join(process.cwd(), '.env')
-if (!fs.existsSync(envPath)) {
-  console.error('No .env file found in this directory.')
+function loadEnvFile(fileName) {
+  const envPath = path.join(process.cwd(), fileName)
+  if (!fs.existsSync(envPath)) return {}
+  const env = {}
+  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const match = line.match(/^([A-Z0-9_]+)=(.*)$/)
+    if (!match) continue
+    env[match[1]] = match[2].trim().replace(/^["']|["']$/g, '')
+  }
+  return env
+}
+
+const env = { ...loadEnvFile('.env'), ...loadEnvFile('.env.local') }
+const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL
+const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY
+if (!supabaseUrl || !serviceKey) {
+  console.error('NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set in .env or .env.local')
   process.exit(1)
 }
-const env = fs.readFileSync(envPath, 'utf8')
-const match = env.match(/^MONGODB_URI=(.*)$/m)
-if (!match) {
-  console.error('MONGODB_URI is not set in .env')
-  process.exit(1)
-}
-const uri = match[1].trim().replace(/^["']|["']$/g, '')
+
+const supabase = createClient(supabaseUrl, serviceKey, {
+  auth: { persistSession: false, autoRefreshToken: false },
+})
 
 const POST = {
   title: 'How to Choose Jewellery That Never Tarnishes (5 Checks Before You Buy)',
@@ -50,39 +61,32 @@ const POST = {
   ].join('\n'),
 }
 
-const BlogPostSchema = new mongoose.Schema(
-  {
-    title: { type: String, required: true },
-    slug: { type: String, required: true, unique: true },
-    content: { type: String, required: true },
-    excerpt: { type: String, required: true },
-    author: { type: String, default: 'AMAPELS' },
-    category: { type: String, default: 'News' },
-    image: { type: String, default: '' },
-    tags: [{ type: String }],
-    published: { type: Boolean, default: false },
-    publishedAt: { type: Date },
-  },
-  { timestamps: true }
-)
-
-// Match the app's model so the collection name resolves identically.
-const BlogPost =
-  mongoose.models.BlogPost || mongoose.model('BlogPost', BlogPostSchema)
-
 try {
-  await mongoose.connect(uri)
-  const existing = await BlogPost.findOne({ slug: POST.slug })
+  const { data: existing, error: findError } = await supabase
+    .from('blog_posts')
+    .select('id, published_at')
+    .eq('slug', POST.slug)
+    .maybeSingle()
+  if (findError) throw findError
+
   if (existing) {
-    await BlogPost.updateOne({ slug: POST.slug }, { $set: POST })
+    const { error } = await supabase
+      .from('blog_posts')
+      .update({
+        ...POST,
+        ...(existing.published_at ? {} : { published_at: new Date().toISOString() }),
+      })
+      .eq('id', existing.id)
+    if (error) throw error
     console.log(`Updated existing post "${POST.title}" (slug: ${POST.slug})`)
   } else {
-    await BlogPost.create({ ...POST, publishedAt: new Date() })
+    const { error } = await supabase
+      .from('blog_posts')
+      .insert([{ ...POST, published_at: new Date().toISOString() }])
+    if (error) throw error
     console.log(`Created post "${POST.title}" (slug: ${POST.slug})`)
   }
 } catch (error) {
   console.error('Seeding failed:', error.message)
   process.exitCode = 1
-} finally {
-  await mongoose.disconnect()
 }
