@@ -57,21 +57,11 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
   const hasSwap = Boolean(otherImage)
   const { bullets } = parseProductCopy(product.description, product.materials || product.material, product.name)
   const cardChips = bullets.slice(0, 2)
-  // Inventory: unavailable is the admin's manual switch; sold out is stock = 0.
-  const unavailable = product.available === false
-  const soldOut = !unavailable && product.stock === 0
-  const notPurchasable = unavailable || soldOut
-  const lowStock = !notPurchasable && product.stock != null && product.stock > 0 && product.stock <= 3
+  const notPurchasable = product.available === false || product.stock === 0
 
-  const stockState = unavailable
-    ? { label: 'Unavailable', dot: 'bg-danger', tone: 'text-danger' }
-    : soldOut
-      ? { label: 'Sold out', dot: 'bg-ink/40', tone: 'text-ink/55' }
-      : lowStock
-        ? { label: `Only ${product.stock} left`, dot: 'bg-gold-ink', tone: 'text-gold-ink' }
-        : product.stock != null && product.stock > 0
-          ? { label: 'In stock', dot: 'bg-success', tone: 'text-success' }
-          : null
+  const stockState = notPurchasable
+    ? { label: 'Out of stock', dot: 'bg-danger', tone: 'text-danger' }
+    : { label: 'Available', dot: 'bg-success', tone: 'text-success' }
 
   const handleToggleWishlist = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -151,12 +141,8 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
             </span>
           )}
           {notPurchasable && (
-            <span
-              className={`rounded-full px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.16em] shadow-sm sm:text-[10px] ${
-                soldOut ? 'bg-ink text-on-ink' : 'bg-danger text-paper'
-              }`}
-            >
-              {soldOut ? 'Sold out' : 'Unavailable'}
+            <span className="rounded-full bg-danger px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-paper shadow-sm sm:text-[10px]">
+              Out of stock
             </span>
           )}
         </div>
@@ -183,14 +169,12 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
           <p className="min-w-0 truncate text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/55 sm:text-[10px] sm:tracking-[0.22em]">
             {product.category}
           </p>
-          {stockState && (
-            <span
-              className={`flex shrink-0 items-center gap-1.5 text-[9px] font-medium uppercase tracking-[0.1em] sm:text-[10px] ${stockState.tone}`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${stockState.dot}`} />
-              <span>{stockState.label}</span>
-            </span>
-          )}
+          <span
+            className={`flex shrink-0 items-center gap-1.5 text-[9px] font-medium uppercase tracking-[0.1em] sm:text-[10px] ${stockState.tone}`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${stockState.dot}`} />
+            <span>{stockState.label}</span>
+          </span>
         </div>
 
         <Link href={productHref} className="mt-2 block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
@@ -219,10 +203,10 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
             <button
               type="button"
               disabled
-              aria-label={soldOut ? `${product.name} is sold out` : `${product.name} is unavailable`}
+              aria-label={`${product.name} is out of stock`}
               className="inline-flex h-11 w-full shrink-0 cursor-not-allowed items-center justify-center whitespace-nowrap rounded-full bg-ink/[0.07] px-5 text-[8px] font-semibold uppercase tracking-[0.1em] text-ink/50 sm:text-[9px] lg:h-10 lg:w-[136px]"
             >
-              {soldOut ? 'Sold out' : 'Unavailable'}
+              Out of stock
             </button>
           ) : (
             <button
