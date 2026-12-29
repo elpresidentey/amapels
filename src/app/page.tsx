@@ -266,14 +266,14 @@ export default function Home() {
       </section>
 
       {/* Purchase history ranks bestsellers by units from paid orders. */}
-      <section id="bestsellers" data-theme="light" className="scroll-mt-24 bg-[#eee7dc] px-5 py-16 text-[#211b15] sm:px-8 sm:py-20 lg:px-16 lg:py-24">
+      <section id="bestsellers" className="scroll-mt-24 bg-surface-2 px-5 py-16 sm:px-8 sm:py-20 lg:px-16 lg:py-24">
         <div className="mx-auto max-w-7xl">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-[#211b15]/15 pb-6 sm:mb-10 sm:pb-8">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-5 border-b border-ink/10 pb-6 sm:mb-10 sm:pb-8">
             <div>
-              <p className="mb-3 text-[10px] font-medium uppercase tracking-[0.28em] text-[#80602a] sm:text-[11px]">Loved by our customers</p>
+              <p className="mb-3 text-[10px] font-medium uppercase tracking-[0.28em] text-gold-ink sm:text-[11px]">Loved by our customers</p>
               <h2 className="font-serif text-3xl font-light tracking-tight sm:text-4xl md:text-[3.25rem]">Bestsellers.</h2>
             </div>
-            <Link href="/shop" className="inline-flex items-center gap-2 border-b border-[#211b15]/40 pb-2 text-[10px] font-medium uppercase tracking-[0.18em]">Shop all <ArrowUpRight size={14} /></Link>
+            <Link href="/shop" className="inline-flex items-center gap-2 border-b border-ink/30 pb-2 text-[10px] font-medium uppercase tracking-[0.18em]">Shop all <ArrowUpRight size={14} /></Link>
           </div>
           {bestsellersLoading || loading ? (
             <div className="grid grid-cols-2 gap-x-4 gap-y-9 sm:gap-x-7 md:grid-cols-4 md:gap-x-6 lg:gap-x-9">
@@ -284,7 +284,7 @@ export default function Home() {
               {bestsellerPieces.map((piece, index) => <ProductCard key={piece._id} product={piece} index={index} />)}
             </div>
           ) : (
-            <p className="py-4 text-sm text-[#211b15]/65">Our customer favourites are taking shape. Browse the full collection in the meantime.</p>
+            <p className="py-4 text-sm text-ink/65">Our customer favourites are taking shape. Browse the full collection in the meantime.</p>
           )}
         </div>
       </section>

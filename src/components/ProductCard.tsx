@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Check, Heart, Plus } from 'lucide-react'
+import { Heart, Plus } from 'lucide-react'
 import type { ProductData } from '@/lib/productTypes'
 import { parseProductCopy } from '@/lib/productText'
 import { useCartStore } from '@/store/newCartStore'
@@ -49,14 +49,6 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
   const { addItem, openCart } = useCartStore()
   const prefersReducedMotion = useReducedMotion()
   const [wishlisted, setWishlisted] = useState(false)
-  const [addedToCart, setAddedToCart] = useState(false)
-  const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    return () => {
-      if (addedTimer.current) clearTimeout(addedTimer.current)
-    }
-  }, [])
 
   const productHref = `/shop/${product._id}`
   const primaryImage = product.images?.[0] || FALLBACK_IMAGE
@@ -103,10 +95,7 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
       },
       1
     )
-    setAddedToCart(true)
     openCart()
-    if (addedTimer.current) clearTimeout(addedTimer.current)
-    addedTimer.current = setTimeout(() => setAddedToCart(false), 2000)
   }
 
   return (
@@ -231,7 +220,7 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
               type="button"
               disabled
               aria-label={soldOut ? `${product.name} is sold out` : `${product.name} is unavailable`}
-              className="inline-flex w-full cursor-not-allowed items-center justify-center rounded-full bg-ink/[0.07] px-3 py-2 text-[9px] font-semibold uppercase tracking-[0.12em] text-ink/50 sm:text-[10px] sm:tracking-[0.14em] lg:w-auto lg:px-3.5"
+              className="inline-flex h-10 w-full shrink-0 cursor-not-allowed items-center justify-center whitespace-nowrap rounded-full bg-ink/[0.07] px-3 text-[9px] font-semibold uppercase tracking-[0.12em] text-ink/50 sm:text-[10px] sm:tracking-[0.14em] lg:h-9 lg:w-[112px]"
             >
               {soldOut ? 'Sold out' : 'Unavailable'}
             </button>
@@ -239,19 +228,11 @@ export default function ProductCard({ product, index = 0 }: ProductCardProps) {
             <button
               type="button"
               onClick={handleAddToCart}
-              aria-label={addedToCart ? `${product.name} added to bag` : `Add ${product.name} to bag`}
-              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-2 text-[9px] font-semibold uppercase tracking-[0.12em] shadow-sm transition-all duration-300 active:scale-[0.97] sm:text-[10px] sm:tracking-[0.14em] lg:w-auto lg:px-3.5 ${
-                addedToCart
-                  ? 'bg-success text-paper'
-                  : 'bg-ink text-on-ink hover:bg-gold hover:text-black-dark hover:shadow-[0_6px_16px_rgba(196,163,90,0.25)]'
-              }`}
+              aria-label={`Add ${product.name} to bag`}
+              className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-ink px-3 text-[9px] font-semibold uppercase tracking-[0.12em] text-on-ink shadow-sm transition-[box-shadow,transform] duration-300 hover:shadow-[0_8px_18px_rgba(12,10,8,0.16)] active:scale-[0.97] sm:text-[10px] sm:tracking-[0.14em] lg:h-9 lg:w-[112px]"
             >
-              {addedToCart ? (
-                <Check size={12} strokeWidth={1.9} />
-              ) : (
-                <Plus size={12} strokeWidth={1.9} />
-              )}
-              <span aria-live="polite">{addedToCart ? 'Added' : 'Add to bag'}</span>
+              <Plus size={12} strokeWidth={1.9} />
+              <span>Add to bag</span>
             </button>
           )}
         </div>
